@@ -1,0 +1,102 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'build/**'
+      - '.github/workflows/build-windows.yml'
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'src/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build icon
+        shell: pwsh
+        run: node tools/make-icon.js
+
+      - name: Publish Windows x64
+        shell: pwsh
+        run: |
+          dotnet publish src/PrimeVideoDesktop/PrimeVideoDesktop.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:PublishTrimmed=false `
+            -o out/win-x64
+
+      - name: Prepare artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item out/win-x64/PrimeVideoDesktop.exe dist/PrimeVideoDesktop.exe
+          $hash = (Get-FileHash dist/PrimeVideoDesktop.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content dist/PrimeVideoDesktop.exe.sha256 "$hash  PrimeVideoDesktop.exe" -NoNewline
+          $check = Get-Content dist/PrimeVideoDesktop.exe.sha256
+          $actual = "$((Get-FileHash dist/PrimeVideoDesktop.exe -Algorithm SHA256).Hash.ToLowerInvariant())  PrimeVideoDesktop.exe"
+          if ($check -ne $actual) { throw 'Somme de contrôle incohérente.' }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrimeVideoDesktop-win-x64
+          path: |
+            dist/PrimeVideoDesktop.exe
+            dist/PrimeVideoDesktop.exe.sha256
+          retention-days: 30
+
+      - name: Smoke test on Windows
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath 'dist\PrimeVideoDesktop.exe' -ArgumentList '--home' -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          $title = ''
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $process.Refresh()
+            if ($process.HasExited) { throw "L'application s'est arrêtée immédiatement (code $($process.ExitCode))." }
+            $title = $process.MainWindowTitle
+            if ($title -eq 'Prime Video Desktop') { break }
+          }
+          if ($title -ne 'Prime Video Desktop') {
+            Get-Content "$env:LOCALAPPDATA\PrimeVideoDesktop\desktop.log" -ErrorAction SilentlyContinue
+            throw "Fenêtre d'accueil introuvable (titre observé : '$title')."
+          }
+          $null = $process.CloseMainWindow()
+          Start-Sleep -Seconds 3
+          if (-not $process.HasExited) {
+            $process.Kill()
+            throw "L'application ne s'est pas fermée."
+          }
+          Write-Host 'Test de démarrage réussi.'
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/PrimeVideoDesktop.exe
+            dist/PrimeVideoDesktop.exe.sha256
+          generate_release_notes: true
