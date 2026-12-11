@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Génère l'icône de l'application (Resources/app.ico) et un aperçu PNG.
+// Génère l'icône de l'application (build/icon.ico) et l'aperçu PNG du renderer.
 // Aucune dépendance : rasterisation SDF avec suréchantillonnage 4x4.
 
 const fs = require('fs');
@@ -10,8 +10,8 @@ const zlib = require('zlib');
 
 const SIZES = [16, 24, 32, 48, 64, 128, 256];
 const SAMPLES = 4;
-const OUT_DIR = path.join(__dirname, '..', 'src', 'PrimeVideoDesktop', 'Resources');
-const PREVIEW = path.join(__dirname, '..', 'docs', 'icon.png');
+const OUT_DIR = path.join(__dirname, '..', 'build');
+const PREVIEW = path.join(__dirname, '..', 'src', 'renderer', 'assets', 'icon.png');
 
 const BACKGROUND_TOP = [0x16, 0x25, 0x30];
 const BACKGROUND_BOTTOM = [0x09, 0x12, 0x18];
@@ -211,9 +211,9 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(PREVIEW), { recursive: true });
 
 const images = SIZES.map((size) => ({ size, data: bmpEntry(raster(size), size) }));
-fs.writeFileSync(path.join(OUT_DIR, 'app.ico'), buildIco(images));
+fs.writeFileSync(path.join(OUT_DIR, 'icon.ico'), buildIco(images));
 fs.writeFileSync(PREVIEW, buildPng(raster(256), 256));
 
-const ico = fs.statSync(path.join(OUT_DIR, 'app.ico'));
-console.log(`app.ico : ${(ico.size / 1024).toFixed(1)} Ko (${SIZES.join(', ')})`);
+const ico = fs.statSync(path.join(OUT_DIR, 'icon.ico'));
+console.log(`icon.ico : ${(ico.size / 1024).toFixed(1)} Ko (${SIZES.join(', ')})`);
 console.log(`aperçu PNG : ${path.relative(process.cwd(), PREVIEW)}`);

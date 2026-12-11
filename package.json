@@ -1,0 +1,21 @@
+{
+  "name": "prime-video-desktop",
+  "productName": "Prime Video Desktop",
+  "version": "2.0.0",
+  "description": "Client de bureau non officiel pour Amazon Prime Video, avec lecteur intégré.",
+  "main": "src/main/main.js",
+  "private": true,
+  "author": "Projet communautaire non officiel",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node tools/make-icon.js",
+    "build:win": "node scripts/build-win.mjs"
+  },
+  "devDependencies": {
+    "electron": "https://github.com/castlabs/electron-releases#v45.5.0+wvcus",
+    "resedit": "^2.0.3",
+    "extract-zip": "^2.0.1",
+    "archiver": "^7.0.1"
+  }
+}

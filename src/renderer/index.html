@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>Prime Video Desktop</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="toolbar" id="toolbar">
+      <div class="brand">
+        <img class="brand-logo" src="assets/icon.png" alt="" draggable="false" />
+        <div class="brand-text">
+          <span class="brand-name">Prime Video</span>
+          <span class="brand-sub">Desktop · non officiel</span>
+        </div>
+      </div>
+
+      <div class="nav" role="navigation" aria-label="Navigation">
+        <button class="tb-btn" id="nav-back" title="Précédent (Alt+←)" aria-label="Précédent" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <button class="tb-btn" id="nav-forward" title="Suivant (Alt+→)" aria-label="Suivant" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+        <button class="tb-btn" id="nav-reload" title="Recharger (F5)" aria-label="Recharger">
+          <svg class="icon-reload" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+            <path d="M20 4v5h-5" />
+          </svg>
+          <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <button class="tb-btn" id="nav-home" title="Accueil Prime Video" aria-label="Accueil">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5 9.5V21h14V9.5" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="page-title" id="page-title">Prime Video</div>
+      <div class="spacer"></div>
+
+      <div class="actions">
+        <button class="tb-btn" id="btn-pin" title="Toujours au-dessus" aria-label="Toujours au-dessus" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6z" />
+            <path d="M12 15v6" />
+          </svg>
+        </button>
+        <button class="tb-btn" id="btn-settings" title="Paramètres" aria-label="Paramètres">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="window-controls">
+        <button class="wc-btn" id="wc-min" title="Réduire" aria-label="Réduire">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" /></svg>
+        </button>
+        <button class="wc-btn" id="wc-max" title="Agrandir" aria-label="Agrandir">
+          <svg class="icon-max" viewBox="0 0 10 10" aria-hidden="true"><rect x="2" y="2" width="6" height="6" /></svg>
+          <svg class="icon-restore" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M3.5 3.5V2.5h4v4h-1" />
+            <rect x="2.5" y="3.5" width="4" height="4" />
+          </svg>
+        </button>
+        <button class="wc-btn wc-close" id="wc-close" title="Fermer" aria-label="Fermer">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>
+        </button>
+      </div>
+
+      <div class="progress" id="progress" aria-hidden="true"></div>
+    </header>
+
+    <main class="stage" id="stage">
+      <section class="panel visible" data-panel="splash">
+        <div class="splash">
+          <img class="splash-icon" src="assets/icon.png" alt="" draggable="false" />
+          <div class="spinner" aria-hidden="true"></div>
+          <p id="splash-text">Démarrage du lecteur intégré…</p>
+          <p class="hint">Installation du module de lecture Widevine au premier lancement.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="welcome">
+        <div class="card welcome">
+          <img class="welcome-icon" src="assets/icon.png" alt="" draggable="false" />
+          <h1>Prime Video Desktop</h1>
+          <p class="tagline">Client non officiel · lecteur intégré</p>
+          <p class="text">
+            Prime Video s’affiche directement dans cette fenêtre, sans navigateur externe.
+            La lecture des vidéos utilise le module Widevine inclus dans l’application.
+          </p>
+          <ul class="facts">
+            <li>Un abonnement Amazon Prime actif est nécessaire.</li>
+            <li>
+              Prime Video exige une signature VMP de production. Si la lecture est refusée
+              (erreur 7132), les commandes de signature gratuite sont dans les paramètres.
+            </li>
+            <li>Aucun contournement de DRM, aucun contenu copié.</li>
+          </ul>
+          <div class="row end">
+            <button class="btn" id="welcome-settings">Paramètres</button>
+            <button class="btn primary" id="welcome-start">Ouvrir Prime Video</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="settings">
+        <div class="card settings-card">
+          <header class="card-head">
+            <div>
+              <h2>Paramètres</h2>
+              <p class="hint">Version <span id="app-version">–</span> · lecteur intégré</p>
+            </div>
+            <button class="tb-btn" data-close title="Fermer" aria-label="Fermer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </header>
+
+          <div class="card-body">
+            <section class="block">
+              <div class="row between">
+                <div>
+                  <h3>Module de lecture</h3>
+                  <p id="drm-text" class="text">Vérification du module Widevine…</p>
+                </div>
+                <span class="badge" id="drm-badge">Vérification…</span>
+              </div>
+              <div class="row actions">
+                <button class="btn" id="check-drm">Vérifier Widevine</button>
+                <button class="btn" id="devtools">Outils de développement</button>
+              </div>
+            </section>
+
+            <section class="block">
+              <h3>Signature VMP (obligatoire pour la lecture)</h3>
+              <p class="text">
+                Prime Video refuse la lecture tant que l’application n’est pas signée. Le service
+                castlabs EVS est gratuit. Lancez ces commandes sur ce PC, puis relancez
+                l’application.
+              </p>
+              <pre id="sign-commands" class="code">pip install castlabs-evs</pre>
+              <div class="row actions">
+                <button class="btn" id="copy-sign">Copier les commandes</button>
+                <button class="btn" id="evs-link">Guide EVS</button>
+              </div>
+            </section>
+
+            <section class="block">
+              <h3>Fenêtre</h3>
+              <label class="check">
+                <input type="checkbox" id="topmost" />
+                <span>Toujours au-dessus des autres fenêtres</span>
+              </label>
+            </section>
+
+            <section class="block">
+              <h3>Données</h3>
+              <p class="mono" id="data-dir">–</p>
+              <div class="row actions">
+                <button class="btn" id="open-folder">Ouvrir le dossier</button>
+                <button class="btn danger" id="reset">Réinitialiser la session</button>
+              </div>
+              <p class="hint">La réinitialisation supprime les cookies et la connexion au compte.</p>
+            </section>
+
+            <section class="block about">
+              <h3>À propos</h3>
+              <p class="text">
+                Projet communautaire non officiel, sans affiliation avec Amazon. Le contenu
+                protégé est lu par le module Widevine de l’application ; aucune donnée n’est
+                envoyée ailleurs.
+              </p>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="error">
+        <div class="card">
+          <h2 id="error-title">Erreur</h2>
+          <p id="error-text" class="text"></p>
+          <div class="row end">
+            <button class="btn" id="error-settings">Paramètres</button>
+            <button class="btn primary" id="error-retry">Réessayer</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="drm">
+        <div class="card">
+          <h2>Module de lecture indisponible</h2>
+          <p class="text">
+            Le module Widevine n’a pas pu être installé. Vérifiez la connexion Internet puis
+            réessayez.
+          </p>
+          <p id="drm-error-text" class="mono"></p>
+          <div class="row end">
+            <button class="btn" id="drm-settings">Paramètres</button>
+            <button class="btn" id="drm-continue">Continuer sans lecture</button>
+            <button class="btn primary" id="drm-retry">Réessayer</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="ui.js"></script>
+  </body>
+</html>

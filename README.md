@@ -2,9 +2,9 @@
 
 ![Icône de l'application](docs/icon.png)
 
-Petite application native Windows qui ouvre **Amazon Prime Video** comme une application
-de bureau : fenêtre sans onglets ni barre d'adresse, session mémorisée, icône de zone de
-notification et commandes de lecture natives.
+Prime Video **dans une fenêtre native**, avec un lecteur intégré : pas de Microsoft Edge,
+pas de Chrome, pas d'onglets. L'application embarque son propre moteur de rendu et le module
+de lecture **Widevine** fourni par la distribution [castlabs ECS](https://github.com/castlabs/electron-releases).
 
 > Projet communautaire **non officiel**, sans aucune affiliation avec Amazon.
 > Aucun contournement de DRM. Un abonnement Amazon Prime actif est nécessaire.
@@ -13,120 +13,137 @@ notification et commandes de lecture natives.
 
 ## Télécharger
 
-| Fichier | Description |
-| --- | --- |
-| [`dist/PrimeVideoDesktop.exe`](dist/PrimeVideoDesktop.exe) | Exécutable Windows 64 bits autonome (~63 Mo). Aucune installation, aucun runtime .NET à installer. |
-| [`dist/PrimeVideoDesktop.exe.sha256`](dist/PrimeVideoDesktop.exe.sha256) | Empreinte SHA-256 du binaire. |
+Les binaires dépassent la limite de 100 Mo par fichier de GitHub : ils ne sont donc **pas
+versionnés dans le dépôt**. Ils sont produits par l'intégration continue :
+
+- **Release** : onglet *Releases* du dépôt, fichier `PrimeVideoDesktop-2.0.0-win32-x64.zip`
+  et son empreinte `.sha256` (créés lorsqu'un tag `v*` est poussé).
+- **Artefact de build** : onglet *Actions* → dernier run *Windows build* →
+  `PrimeVideoDesktop-win-x64`.
+
+Décompressez l'archive, puis lancez `Prime Video Desktop.exe` depuis le dossier
+`Prime Video Desktop`.
 
 Vérifier l'empreinte :
 
 ```powershell
-cd dist
-(Get-Content PrimeVideoDesktop.exe.sha256) -eq "$((Get-FileHash PrimeVideoDesktop.exe -Algorithm SHA256).Hash.ToLowerInvariant())  PrimeVideoDesktop.exe"
+Get-FileHash .\PrimeVideoDesktop-2.0.0-win32-x64.zip -Algorithm SHA256
+Get-Content .\PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
 ```
 
 ```bash
-cd dist && sha256sum -c PrimeVideoDesktop.exe.sha256
+sha256sum -c PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
 ```
 
-Windows SmartScreen peut afficher un avertissement : le binaire n'est pas signé
-numériquement. Choisir **Informations complémentaires → Exécuter quand même**.
-
-Configuration requise : Windows 10 (1809 ou plus récent) ou Windows 11, 64 bits,
-**Microsoft Edge** installé (présent par défaut sur Windows 10/11).
+Configuration requise : Windows 10 ou 11, 64 bits. Aucun runtime à installer, aucun
+navigateur requis.
 
 ---
 
-## Pourquoi la lecture passe par Microsoft Edge
+## La lecture vidéo et la signature VMP
 
-Prime Video chiffre ses vidéos avec **Widevine** et exige une signature VMP de production
-pour délivrer les licences. Ce n'est pas une limite de ce projet :
+Prime Video chiffre ses vidéos avec **Widevine** et vérifie la signature **VMP** de
+l'application avant de délivrer une licence. C'est une exigence d'Amazon, pas une limite de
+ce projet.
 
-- Un navigateur embarqué **WebView2** ne contient pas Widevine (seulement PlayReady).
-- Un **Electron** standard ne contient pas Widevine non plus.
-- Le fork **castlabs ECS** inclut Widevine, mais les services commerciaux refusent la
-  signature de développement ; il faut signer l'application via le service EVS, avec un
-  compte, à chaque build.
+- WebView2 (le navigateur intégré de Windows) ne contient **pas** Widevine.
+- Electron standard ne contient **pas** Widevine.
+- La distribution **castlabs ECS** le contient : c'est celle utilisée ici.
+- castlabs fournit un service gratuit, **EVS**, pour signer l'application. Un compte
+  (adresse e-mail) est nécessaire et la signature est à refaire à chaque nouvelle version.
 
-Plutôt que de livrer un lecteur qui affiche une erreur au moment de lire une vidéo, cette
-application pilote **Microsoft Edge en mode application** : Edge est déjà installé, signé
-par Microsoft et compatible Widevine. La fenêtre n'a ni onglets ni barre d'adresse et
-utilise un profil dédié, séparé de la navigation quotidienne.
+**Si la lecture est refusée (erreur 7132 ou « une erreur s'est produite »)**, l'application
+n'est pas signée pour ce PC. La fenêtre *Paramètres* affiche les commandes exactes à lancer
+dans une invite de commandes, avec Python 3 installé :
 
-Le reste est natif : fenêtre d'accueil, réglages, icône de notification et commandes média.
+```powershell
+pip install castlabs-evs
+python -m castlabs_evs.account signup
+python -m castlabs_evs.vmp sign-pkg "C:\Chemin\vers\Prime Video Desktop"
+```
+
+Relancez ensuite l'application. Guide officiel :
+<https://github.com/castlabs/electron-releases/wiki/EVS>.
+
+L'application vérifie elle-même la présence du module (bouton **Vérifier Widevine** dans les
+paramètres) et affiche un diagnostic clair en cas de problème.
 
 ---
 
 ## Fonctionnalités
 
-- **Lecteur en mode application** : fenêtre Prime Video sans interface de navigateur.
-- **Session persistante** : la connexion au compte est conservée localement.
-- **Commandes depuis la zone de notification** : lecture/pause, reculer/avancer de 10 s,
-  son, image dans l'image, plein écran, recharger la page.
-- **Toujours au-dessus** : garde le lecteur au premier plan.
-- **Écran maintenu allumé** pendant la lecture (détection de l'état de la vidéo).
-- **Démarrage avec Windows** en zone de notification.
-- **Réglages natifs** : choix du navigateur (Edge, Chrome ou automatique),
-  réinitialisation de la session, dossier de données.
-- **Instance unique** : relancer l'exécutable ramène la fenêtre existante au premier plan.
-- **Géométrie mémorisée** : taille, position et état maximisé de la fenêtre du lecteur.
+- **Lecteur intégré** : le site Prime Video est rendu dans la fenêtre de l'application,
+  sans navigateur externe.
+- **Barre de titre native personnalisée** : retour, avant, recharger/arrêter, accueil,
+  titre de la page, épinglage toujours-au-dessus, paramètres, réduire/agrandir/fermer.
+- **Plein écran vidéo** : le plein écran HTML de Prime Video remplit l'écran, sans barre.
+  `F11` pour le plein écran fenêtre, `Échap` pour en sortir.
+- **Session persistante** : la connexion au compte est conservée localement
+  (partition `persist:prime`).
+- **Liens externes** ouverts dans le navigateur par défaut, jamais dans la fenêtre.
+- **Instance unique**, géométrie de fenêtre mémorisée, démarrage rapide.
+- **Réglages** : état du module Widevine, commandes de signature EVS à copier, dossier de
+  données, réinitialisation de la session, outils de développement.
 - **100 % local** : aucun serveur, aucun compte tiers, aucune télémétrie.
-
----
-
-## Utilisation
-
-1. Lancer `PrimeVideoDesktop.exe`.
-2. Au premier lancement, cliquer sur **Ouvrir Prime Video**, puis se connecter au compte
-   Amazon.
-3. Fermer la fenêtre du lecteur ferme l'application. La croix de la fenêtre d'accueil
-   aussi.
-4. L'icône dans la zone de notification permet de rouvrir le lecteur, d'accéder aux
-   réglages et de quitter.
-
-La connexion est enregistrée dans :
-
-```
-%LOCALAPPDATA%\PrimeVideoDesktop\profile-edge\
-```
-
-Le journal de diagnostic se trouve dans `%LOCALAPPDATA%\PrimeVideoDesktop\desktop.log`.
-
-> La fenêtre d'accueil n'apparaît plus ensuite si l'option « Ouvrir le lecteur au
-> démarrage » est cochée.
 
 ---
 
 ## Compiler
 
-Prérequis : [SDK .NET 8](https://dotnet.microsoft.com/download) et Node.js (uniquement pour
-régénérer l'icône).
-
-### Windows (PowerShell)
-
-```powershell
-pwsh build/build-win64.ps1
-```
-
-### Linux, macOS ou WSL
+Prérequis : Node.js 24 et npm. Le runtime Windows (Electron castlabs ECS 45.5.0+wvcus,
+~152 Mo) est téléchargé automatiquement dans `.cache/` au premier build, puis réutilisé.
 
 ```bash
-./build/build-win64.sh
+npm ci
+npm run build:win
 ```
 
-L'exécutable est produit dans `dist/PrimeVideoDesktop.exe` (fichier unique, autonome,
-compression activée).
+Produit :
 
-### Intégration continue
+```
+dist/win-unpacked/                     Application complète (dossier à distribuer)
+  Prime Video Desktop.exe              Exécutable renommé, icône et version appliquées
+  resources/app/                       Code de l'application
+dist/PrimeVideoDesktop-2.0.0-win32-x64.zip
+dist/PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
+```
 
-Le workflow [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)
-compile sur un runner Windows, vérifie la somme de contrôle, lance un **test de démarrage**
-(la fenêtre d'accueil doit apparaître puis se fermer proprement), publie l'exécutable en
-artefact et l'attache à la release lorsqu'un tag `v*` est poussé :
+Options :
+
+- `node scripts/build-win.mjs --no-zip` : prépare `dist/win-unpacked` sans créer l'archive.
+- `ECS_VERSION=45.5.0+wvcus` : change la version du runtime castlabs.
+- Placez une archive `electron-v45.5.0+wvcus-win32-x64.zip` dans `.cache/` pour éviter le
+téléchargement.
+
+Le script vérifie l'en-tête PE, la taille de l'exécutable, les ressources de version, la
+présence des fichiers de l'application et calcule le SHA-256 de l'archive. Aucun outil
+propriétaire n'est utilisé : `resedit` écrit l'icône et les versions, `archiver` crée le ZIP.
+
+### Avec un vrai certificat de signature
+
+Pour éviter l'avertissement SmartScreen, signez l'exécutable **après** le build avec
+`signtool` et votre certificat. La signature VMP EVS est indépendante : elle vise le
+lecteur Widevine, pas le binaire Windows.
+
+---
+
+## Intégration continue
+
+`.github/workflows/build-windows.yml` s'exécute sur un runner Windows à chaque push sur
+`main` :
+
+1. `npm ci` puis `npm run build:win` ;
+2. vérification du SHA-256 et des ressources de version de l'exécutable ;
+3. **test de démarrage réel** : l'application est lancée avec `--smoke-out=…`, doit charger
+   sa fenêtre, écrire un marqueur JSON puis se fermer avec le code 0 ;
+4. publication de l'archive ZIP en artefact ;
+5. attachement à la release GitHub lorsqu'un tag `v*` est poussé.
+
+Créer une release :
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v2.0.0
+git push origin v2.0.0
 ```
 
 ---
@@ -134,62 +151,39 @@ git push origin v1.0.0
 ## Structure du projet
 
 ```
-src/PrimeVideoDesktop/
-  Program.cs            Point d'entrée, instance unique, icône
-  MainHost.cs           Cycle de vie : zone de notification, lecteur, réglages
-  HomeForm.cs           Fenêtre d'accueil native
-  SettingsForm.cs       Réglages natifs
-  PlayerSession.cs      Lancement et surveillance du lecteur Edge/Chrome
-  MediaBridge.cs        Client DevTools local : état et commandes média
-  Theme.cs              Thème sombre et contrôles personnalisés
-  TrayController.cs     Icône et menu de la zone de notification
-  EngineDetector.cs     Détection de Microsoft Edge et Google Chrome
-  Settings.cs           Réglages persistants (JSON)
-  SleepBlocker.cs       Maintien de l'écran allumé
-  StartupRegistration.cs  Démarrage avec Windows
-  NativeMethods.cs      Interop Win32 (fenêtre, DWM, veille)
-build/                  Scripts de publication
+src/main/main.js        Processus principal : fenêtre, WebContentsView, navigation, DRM, IPC
+src/preload/preload.js  Pont sécurisé (contextIsolation, sandbox)
+src/renderer/           Barre de titre et panneaux (démarrage, bienvenue, paramètres, erreurs)
+scripts/build-win.mjs   Packaging Windows : runtime ECS, icône, version, ZIP, SHA-256
+build/icon.ico          Icône de l'application (7 tailles)
 tools/make-icon.js      Générateur d'icône sans dépendance
 docs/icon.png           Aperçu de l'icône
-dist/                   Binaire Windows publié et empreinte SHA-256
 ```
 
-### Comment fonctionne le contrôle média
+### Architecture
 
-Le lecteur est lancé avec `--remote-debugging-port=<port libre>`, sur l'interface locale
-uniquement. L'application s'y connecte et exécute de petits scripts dans la page pour lire
-l'état de l'élément `<video>` (lecture, position, durée, son, PiP) et envoyer des commandes.
-Si la connexion ne répond plus, elle est recréée automatiquement ; en dernier recours,
-l'application relance le connecteur. Aucune requête ne sort de la machine.
+Une `BrowserWindow` sans cadre sert de coque : sa page locale dessine la barre de titre et
+les panneaux. Le site Prime Video est affiché par une `WebContentsView` enfant, placée sous
+la barre, avec une session persistante dédiée. Les panneaux (paramètres, erreurs) retirent
+temporairement cette vue pour s'afficher, puis la remettent en place sans recharger la page.
 
----
+Le module Widevine est installé au premier démarrage via `components` de castlabs, puis son
+état est vérifié dans la page avec `navigator.requestMediaKeySystemAccess`.
 
-## Vérifications effectuées
-
-- Compilation `Release` sans avertissement avec le SDK .NET 8.
-- Publication `win-x64` autonome en fichier unique : `dist/PrimeVideoDesktop.exe`
-  (PE32+ x86-64, ressources de version et icône présentes).
-- Test du protocole média (`MediaBridge`) contre un faux serveur DevTools local :
-  connexion, lecture d'état, lecture/pause, ±10 s, son, PiP, plein écran, rechargement et
-  reprise après coupure de la connexion — tous passés.
-- Le workflow Windows exécute en plus un test de démarrage réel : il lance l'exécutable,
-  attend la fenêtre « Prime Video Desktop » et vérifie la fermeture propre.
-
-Le binaire n'a pas été exécuté sur une machine Windows pendant la préparation de cette
-version : la fenêtre d'accueil, l'icône de notification et le lancement d'Edge restent à
-valider visuellement sur un poste Windows (le test de démarrage ci-dessus s'en charge à
-chaque build).
+Les raccourcis : `F5` recharger, `Alt+←`/`Alt+→` navigation, `F11` plein écran, `F12`
+outils de développement, `Échap` quitter le plein écran.
 
 ---
 
 ## Limites connues
 
-- Le lecteur est une fenêtre **Microsoft Edge** en mode application : son cadre et sa barre
-  de titre sont ceux du navigateur.
-- La qualité maximale (HD, 4K) dépend de Windows, d'Edge, du compte et du titre ; Prime
-  Video applique ses propres règles de DRM.
-- Aucune fonction de téléchargement, de publicité contournée ou d'enregistrement.
-- Le projet ne modifie pas Prime Video : il ne fait qu'ouvrir le site dans un profil isolé.
+- **Signature VMP obligatoire** : sans elle, Prime Video refuse la lecture (erreur 7132).
+  Voir la section dédiée.
+- Qualité limitée par Widevine L3 (SD/HD selon le titre et le compte), pas de 4K.
+- Pas de téléchargement, pas d'enregistrement, pas de contournement de publicité.
+- Le rendu du site dépend de Prime Video : une refonte du site peut casser des éléments.
+- L'application n'est pas signée numériquement (SmartScreen peut prévenir au premier
+  lancement : *Informations complémentaires → Exécuter quand même*).
 
 ---
 

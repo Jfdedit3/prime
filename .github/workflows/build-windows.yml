@@ -4,15 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'build/**'
-      - '.github/workflows/build-windows.yml'
-    tags:
-      - 'v*'
+    tags: ['v*']
   pull_request:
-    paths:
-      - 'src/**'
 
 permissions:
   contents: write
@@ -20,83 +13,87 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          dotnet-version: '8.0.x'
+          node-version: '24'
+          cache: npm
 
-      - name: Build icon
-        shell: pwsh
-        run: node tools/make-icon.js
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Publish Windows x64
-        shell: pwsh
-        run: |
-          dotnet publish src/PrimeVideoDesktop/PrimeVideoDesktop.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:PublishTrimmed=false `
-            -o out/win-x64
+      - name: Build Windows package
+        run: npm run build:win
 
-      - name: Prepare artifacts
+      - name: Verify checksum
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item out/win-x64/PrimeVideoDesktop.exe dist/PrimeVideoDesktop.exe
-          $hash = (Get-FileHash dist/PrimeVideoDesktop.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content dist/PrimeVideoDesktop.exe.sha256 "$hash  PrimeVideoDesktop.exe" -NoNewline
-          $check = Get-Content dist/PrimeVideoDesktop.exe.sha256
-          $actual = "$((Get-FileHash dist/PrimeVideoDesktop.exe -Algorithm SHA256).Hash.ToLowerInvariant())  PrimeVideoDesktop.exe"
-          if ($check -ne $actual) { throw 'Somme de contrôle incohérente.' }
+          $zip = Get-ChildItem dist/PrimeVideoDesktop-*-win32-x64.zip | Select-Object -First 1
+          if (-not $zip) { throw 'Archive ZIP absente.' }
+          $expected = (Get-Content "$($zip.FullName).sha256") -split '\s+' | Select-Object -First 1
+          $actual = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "SHA-256 incohérent : $expected != $actual" }
+          Write-Host "SHA-256 vérifié : $actual"
+
+      - name: Check version resources
+        shell: pwsh
+        run: |
+          $exe = 'dist/win-unpacked/Prime Video Desktop.exe'
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductVersion -notlike '2.0.0*') { throw "Version produit inattendue : $($info.ProductVersion)" }
+          if ($info.ProductName -ne 'Prime Video Desktop') { throw "Nom produit inattendu : $($info.ProductName)" }
+          if ($info.OriginalFilename -ne 'Prime Video Desktop.exe') { throw "Nom de fichier inattendu : $($info.OriginalFilename)" }
+          Write-Host "Ressources PE valides : $($info.ProductName) $($info.ProductVersion)"
+
+      - name: Smoke test on Windows
+        shell: pwsh
+        run: |
+          $marker = Join-Path $env:RUNNER_TEMP 'prime-smoke.json'
+          Remove-Item $marker -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'dist/win-unpacked/Prime Video Desktop.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--smoke-out=$marker" -PassThru
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Get-Date) -lt $deadline -and -not (Test-Path $marker)) {
+            Start-Sleep -Milliseconds 500
+            if ($process.HasExited -and -not (Test-Path $marker)) { break }
+          }
+          $process.WaitForExit(20000) | Out-Null
+          if (-not (Test-Path $marker)) {
+            $log = Join-Path $env:APPDATA 'Prime Video Desktop\logs\desktop.log'
+            Get-Content $log -ErrorAction SilentlyContinue
+            throw "L'application n'a pas démarré (marqueur absent)."
+          }
+          $result = Get-Content $marker -Raw | ConvertFrom-Json
+          Write-Host "Marqueur : $($result | ConvertTo-Json -Compress)"
+          if (-not $result.ok -or -not $result.visible -or -not $result.chromeLoaded) {
+            throw 'Test de démarrage échoué.'
+          }
+          if (-not $process.HasExited) {
+            $process.Kill()
+            throw "L'application ne s'est pas arrêtée après le test."
+          }
+          if ($process.ExitCode -ne 0) { throw "Code de sortie inattendu : $($process.ExitCode)" }
+          Write-Host 'Test de démarrage réussi.'
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: PrimeVideoDesktop-win-x64
           path: |
-            dist/PrimeVideoDesktop.exe
-            dist/PrimeVideoDesktop.exe.sha256
+            dist/PrimeVideoDesktop-*-win32-x64.zip
+            dist/PrimeVideoDesktop-*-win32-x64.zip.sha256
           retention-days: 30
-
-      - name: Smoke test on Windows
-        shell: pwsh
-        run: |
-          $process = Start-Process -FilePath 'dist\PrimeVideoDesktop.exe' -ArgumentList '--home' -PassThru
-          $deadline = (Get-Date).AddSeconds(60)
-          $title = ''
-          while ((Get-Date) -lt $deadline) {
-            Start-Sleep -Milliseconds 500
-            $process.Refresh()
-            if ($process.HasExited) { throw "L'application s'est arrêtée immédiatement (code $($process.ExitCode))." }
-            $title = $process.MainWindowTitle
-            if ($title -eq 'Prime Video Desktop') { break }
-          }
-          if ($title -ne 'Prime Video Desktop') {
-            Get-Content "$env:LOCALAPPDATA\PrimeVideoDesktop\desktop.log" -ErrorAction SilentlyContinue
-            throw "Fenêtre d'accueil introuvable (titre observé : '$title')."
-          }
-          $null = $process.CloseMainWindow()
-          Start-Sleep -Seconds 3
-          if (-not $process.HasExited) {
-            $process.Kill()
-            throw "L'application ne s'est pas fermée."
-          }
-          Write-Host 'Test de démarrage réussi.'
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/PrimeVideoDesktop.exe
-            dist/PrimeVideoDesktop.exe.sha256
+            dist/PrimeVideoDesktop-*-win32-x64.zip
+            dist/PrimeVideoDesktop-*-win32-x64.zip.sha256
           generate_release_notes: true
