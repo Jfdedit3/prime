@@ -35,6 +35,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Syntaxe invalide : $($_.FullName)" }
           }
 
+      - name: Test provider URL configuration
+        run: node --test tests/providers.test.cjs
+
       - name: Build Windows package
         run: npm run build:win
 

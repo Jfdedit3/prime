@@ -7,11 +7,15 @@ L’application ouvre désormais un catalogue de films et séries inspiré de l�
 1. Lancez l’exécutable Windows.
 2. Cliquez sur **Paramètres** et renseignez votre [API Read Access Token TMDB](https://developer.themoviedb.org/docs/authentication-application). Le jeton est vérifié puis chiffré localement via Electron safeStorage lorsque disponible. Sans jeton, le lecteur reste accessible.
 3. Parcourez les films, séries et tendances, recherchez un titre, affichez les offres françaises (données JustWatch via TMDB), les saisons et épisodes, et ajoutez des favoris.
-4. Le lecteur accepte les fichiers locaux, les URL HTTPS directes de médias que vous êtes autorisé à lire et les sous-titres WebVTT. Il mémorise la position par fichier ou URL et épisode. Il ne résout pas automatiquement les liens vers des films commerciaux.
+4. Le lecteur accepte les fichiers locaux, les URL HTTPS directes de médias que vous êtes autorisé à lire et les sous-titres WebVTT. Il mémorise la position par fichier ou URL et épisode. Les fournisseurs externes sont décrits dans la section suivante.
 5. Le film libre **Big Buck Bunny** est disponible en démonstration (© 2008 Blender Foundation / www.bigbuckbunny.org, CC BY 3.0).
 6. Le bouton **Prime Video officiel** ouvre l’ancien client Electron avec son propre stockage de session et Widevine. Un abonnement valide et une signature VMP peuvent être nécessaires.
 
 Le catalogue TMDB et les données de disponibilité ne fournissent pas de flux de lecture. Aucun contournement de DRM. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Projet indépendant, sans affiliation avec Amazon.
+
+## Fournisseurs externes
+
+Le sélecteur reprend les cinq noms de CinePulse : VidSrc, VidSrc Pro, SuperEmbed, 2Embed et GoDrive. Pour un film ou un épisode, le lecteur construit une URL à partir des identifiants TMDB et du numéro de saison/épisode. Cliquez sur **Charger le fournisseur** pour ouvrir une iframe isolée ; les fenêtres surgissantes et la navigation de la fenêtre principale sont bloquées. Le choix du fournisseur est mémorisé. La lecture, les langues et les droits de diffusion des services tiers ne sont pas vérifiés ni garantis. N'utilisez ces services que pour des contenus autorisés ; aucun contournement de DRM, proxy ou extraction de flux n'est inclus. La reprise de lecture à la seconde reste réservée au lecteur HTML5 local.
 
 ## Compilation
 

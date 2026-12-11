@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=window.catalog;
+const providers=window.PrimeProviders;
 const state={view:'home',ready:false,request:0,detail:0,selected:null,episode:'',sourceKey:'',objectUrl:null,subtitleUrl:null,lastSave:0};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('prime.catalog.'+key))??fallback;}catch{return fallback;}}
 function save(key,value){try{localStorage.setItem('prime.catalog.'+key,JSON.stringify(value));}catch{}}
@@ -48,7 +49,7 @@ async function details(item){
   text.append(node('h2',item.title),node('p',item.year||'','muted'),node('p',item.overview||'Aucune description disponible.'));top.append(text);body.append(top);
   const actions=node('div',null,'actions');
   const fav=button(favorites[key(item)]?'✓ Dans ma liste':'+ Ma liste',()=>{if(favorites[key(item)])delete favorites[key(item)];else favorites[key(item)]=item;save('favorites',favorites);fav.textContent=favorites[key(item)]?'✓ Dans ma liste':'+ Ma liste';});
-  actions.append(fav,button(item.type==='demo'?'Lire le film libre':'Ouvrir mon lecteur',()=>openPlayer(item,state.episode,item.type==='demo'?'demo':'local')));
+  actions.append(fav,button(item.type==='demo'?'Lire le film libre':'Ouvrir mon lecteur',()=>openPlayer(item,state.episode,item.type==='demo'?'demo':item.type==='movie'?'provider':'local')));
   if(item.type!=='demo')actions.append(button('Prime Video officiel ↗',()=>api.openPrime().catch(e=>status(errorText(e)))));
   body.append(actions);show('details');
   if(item.type==='demo')return;
@@ -79,7 +80,7 @@ async function details(item){
           const result=await api.tmdb(route+'/season/'+select.value);
           if(request!==state.detail||seq!==seasonRequest)return;
           episodes.replaceChildren();
-          for(const ep of result.episodes||[]){const label='S'+select.value+' E'+ep.episode_number+' — '+ep.name;episodes.append(button(label,()=>{state.episode='S'+select.value+'E'+ep.episode_number;openPlayer(item,state.episode,'local');}));}
+          for(const ep of result.episodes||[]){const label='S'+select.value+' E'+ep.episode_number+' — '+ep.name;episodes.append(button(label,()=>{state.episode='S'+select.value+'E'+ep.episode_number;openPlayer(item,state.episode,'provider');}));}
           if(!episodes.children.length)episodes.append(node('p','Aucun épisode.'));
         }catch(e){if(request===state.detail&&seq===seasonRequest)episodes.replaceChildren(node('p',errorText(e)));}
       };
@@ -90,13 +91,19 @@ async function details(item){
 function persistPosition(){const v=$('video');if(state.sourceKey&&Number.isFinite(v.duration)&&v.duration>0){progress[state.sourceKey]=v.ended?0:v.currentTime;save('progress',progress);}}
 function clearMedia(){persistPosition();const v=$('video');v.pause();v.removeAttribute('src');v.querySelectorAll('track').forEach(t=>t.remove());v.load();if(state.objectUrl)URL.revokeObjectURL(state.objectUrl);if(state.subtitleUrl)URL.revokeObjectURL(state.subtitleUrl);state.objectUrl=null;state.subtitleUrl=null;state.sourceKey='';$('subtitle').value='';}
 let playerItem=null,playerEpisode='';
+let embedTimer;
+function clearEmbed(){clearTimeout(embedTimer);$('embed-frame').replaceChildren();$('reload-provider').hidden=true;$('provider-fullscreen').hidden=true;}
+function providerSource(){return providers.list.some(p=>p.id===$('source').value);}
+function configureProviders(){const select=$('source');for(const opt of Array.from(select.options)){if(providers.list.some(p=>p.id===opt.value))opt.remove();}for(const p of providers.list){if(providers.build(p.id,playerItem,playerEpisode)){const opt=node('option',p.name);opt.value=p.id;select.append(opt);}}}
+function loadProvider(){const url=providers.build($('source').value,playerItem,playerEpisode);if(!url){$('player-status').textContent='Sélectionnez un film ou un épisode.';return;}clearEmbed();const frame=node('iframe');frame.title='Lecteur externe';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-presentation');frame.setAttribute('allow','autoplay; fullscreen; encrypted-media; picture-in-picture');frame.allowFullscreen=true;frame.referrerPolicy='no-referrer';$('player-status').textContent='Chargement du fournisseur…';frame.onload=()=>{clearTimeout(embedTimer);$('player-status').textContent='Lecteur externe chargé. Si la vidéo ne démarre pas, choisissez une autre source.';};frame.onerror=()=>{$('player-status').textContent='Échec du lecteur externe. Essayez un autre fournisseur.';};frame.src=url;$('embed-frame').append(frame);$('reload-provider').hidden=false;$('provider-fullscreen').hidden=false;embedTimer=setTimeout(()=>{$('player-status').textContent='Le fournisseur ne répond pas encore. Vous pouvez recharger ou changer de source.';},12000);}
+$('load-provider').onclick=loadProvider;$('reload-provider').onclick=loadProvider;$('provider-fullscreen').onclick=()=>{$('embed-frame').requestFullscreen().catch(e=>{$('player-status').textContent=errorText(e);});};
 function play(url,identity){clearMedia();if(url.startsWith('blob:'))state.objectUrl=url;state.sourceKey=(playerItem?key(playerItem):'standalone')+':'+playerEpisode+':'+identity;$('video').src=url;$('player-status').textContent='Chargement…';$('video').play().catch(()=>{});}
 function sourceChanged(){
-  clearMedia();$('player-status').textContent='';$('credit').textContent='';$('file').value='';
-  const value=$('source').value;$('local-source').hidden=value!=='local';$('url-source').hidden=value!=='url';
+  clearEmbed();clearMedia();$('player-status').textContent='';$('credit').textContent='';$('file').value='';
+  const value=$('source').value;const remote=providerSource();$('video').hidden=remote;$('embed-container').hidden=!remote;$('subtitle-controls').hidden=remote;$('local-source').hidden=value!=='local';$('url-source').hidden=value!=='url';if(remote){save('provider',value);$('player-status').textContent='Sélectionnez Charger le fournisseur pour ouvrir le lecteur externe.';}
   if(value==='demo'){$('credit').textContent='© 2008 Blender Foundation / www.bigbuckbunny.org — CC BY 3.0';play(demoUrl,'demo');}
 }
-function openPlayer(item=null,episode='',source='local'){clearMedia();playerItem=item;playerEpisode=episode;$('player-title').textContent=item?item.title+(episode?' — '+episode:''):'Lecteur vidéo';$('source').value=source;close('details');show('player');sourceChanged();}
+function openPlayer(item=null,episode='',source='local'){clearMedia();playerItem=item;playerEpisode=episode;configureProviders();if(source==='provider'){const preferred=load('provider','vidsrc');source=providers.build(preferred,item,episode)?preferred:providers.build('vidsrc',item,episode)?'vidsrc':'local';}$('player-title').textContent=item?item.title+(episode?' — '+episode:''):'Lecteur vidéo';$('source').value=source;close('details');show('player');sourceChanged();}
 $('source').onchange=sourceChanged;
 $('file').onchange=()=>{const f=$('file').files[0];if(f)play(URL.createObjectURL(f),'file:'+f.name+':'+f.size+':'+f.lastModified);};
 $('url-source').onsubmit=e=>{e.preventDefault();try{const u=new URL($('url').value);if(u.protocol!=='https:'||u.username||u.password)throw Error('Une URL HTTPS directe est requise.');play(u.href,'url:'+u.origin+u.pathname);}catch(err){$('player-status').textContent=errorText(err);}};
@@ -106,7 +113,7 @@ video.onloadedmetadata=()=>{const at=Number(progress[state.sourceKey]);if(at>0&&
 video.ontimeupdate=()=>{if(Date.now()-state.lastSave>4000){state.lastSave=Date.now();persistPosition();}};
 video.onpause=persistPosition;video.onended=persistPosition;
 video.onerror=()=>{$('player-status').textContent='Lecture impossible : vérifiez la source, le format et les droits d’accès. Choisissez une autre source.';};
-$('player').addEventListener('close',clearMedia);window.addEventListener('beforeunload',persistPosition);
+$('player').addEventListener('close',()=>{clearEmbed();clearMedia();});window.addEventListener('beforeunload',persistPosition);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>close(b.dataset.close));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>render(b.dataset.view));
 $('search').onsubmit=e=>{e.preventDefault();const q=$('query').value.trim();if(q)render('search',q);};
