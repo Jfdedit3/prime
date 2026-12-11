@@ -4,226 +4,484 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+      content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self';"
     />
     <meta name="color-scheme" content="dark" />
-    <title>Prime Video Desktop</title>
+    <title>YTM Desktop</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <header class="toolbar" id="toolbar">
+  <body data-accent="violet">
+    <header class="titlebar">
       <div class="brand">
-        <img class="brand-logo" src="assets/icon.png" alt="" draggable="false" />
-        <div class="brand-text">
-          <span class="brand-name">Prime Video</span>
-          <span class="brand-sub">Desktop · non officiel</span>
-        </div>
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 18V5l10-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="16" cy="16" r="3" />
+          </svg>
+        </span>
+        <span class="brand-name">YTM<span>studio</span></span>
       </div>
 
-      <div class="nav" role="navigation" aria-label="Navigation">
-        <button class="tb-btn" id="nav-back" title="Précédent (Alt+←)" aria-label="Précédent" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-        </button>
-        <button class="tb-btn" id="nav-forward" title="Suivant (Alt+→)" aria-label="Suivant" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
-        <button class="tb-btn" id="nav-reload" title="Recharger (F5)" aria-label="Recharger">
-          <svg class="icon-reload" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66" />
-            <path d="M20 4v5h-5" />
-          </svg>
-          <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-        <button class="tb-btn" id="nav-home" title="Accueil Prime Video" aria-label="Accueil">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 10.5L12 3l9 7.5" />
-            <path d="M5 9.5V21h14V9.5" />
-          </svg>
-        </button>
+      <div class="title-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <input id="title-search" type="search" placeholder="Rechercher un titre, un artiste…" autocomplete="off" spellcheck="false" />
+        <kbd>Ctrl K</kbd>
       </div>
 
-      <div class="page-title" id="page-title">Prime Video</div>
-      <div class="spacer"></div>
-
-      <div class="actions">
-        <button class="tb-btn" id="btn-pin" title="Toujours au-dessus" aria-label="Toujours au-dessus" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6z" />
-            <path d="M12 15v6" />
-          </svg>
+      <div class="title-actions">
+        <button class="pill-btn" id="btn-login">
+          <span class="dot"></span> Connexion
         </button>
-        <button class="tb-btn" id="btn-settings" title="Paramètres" aria-label="Paramètres">
+        <button class="icon-btn" id="btn-settings" title="Paramètres" aria-label="Paramètres">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1" />
           </svg>
         </button>
+        <div class="window-controls">
+          <button class="wc-btn" id="wc-min" title="Réduire" aria-label="Réduire">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" /></svg>
+          </button>
+          <button class="wc-btn" id="wc-max" title="Agrandir" aria-label="Agrandir">
+            <svg class="icon-max" viewBox="0 0 10 10" aria-hidden="true"><rect x="2" y="2" width="6" height="6" /></svg>
+            <svg class="icon-restore" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M3.5 3.5V2.5h4v4h-1" />
+              <rect x="2.5" y="3.5" width="4" height="4" />
+            </svg>
+          </button>
+          <button class="wc-btn wc-close" id="wc-close" title="Fermer" aria-label="Fermer">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>
+          </button>
+        </div>
       </div>
-
-      <div class="window-controls">
-        <button class="wc-btn" id="wc-min" title="Réduire" aria-label="Réduire">
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" /></svg>
-        </button>
-        <button class="wc-btn" id="wc-max" title="Agrandir" aria-label="Agrandir">
-          <svg class="icon-max" viewBox="0 0 10 10" aria-hidden="true"><rect x="2" y="2" width="6" height="6" /></svg>
-          <svg class="icon-restore" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M3.5 3.5V2.5h4v4h-1" />
-            <rect x="2.5" y="3.5" width="4" height="4" />
-          </svg>
-        </button>
-        <button class="wc-btn wc-close" id="wc-close" title="Fermer" aria-label="Fermer">
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>
-        </button>
-      </div>
-
-      <div class="progress" id="progress" aria-hidden="true"></div>
     </header>
 
-    <main class="stage" id="stage">
-      <section class="panel visible" data-panel="splash">
-        <div class="splash">
-          <img class="splash-icon" src="assets/icon.png" alt="" draggable="false" />
-          <div class="spinner" aria-hidden="true"></div>
-          <p id="splash-text">Démarrage du lecteur intégré…</p>
-          <p class="hint" id="splash-hint">
-            Installation du module de lecture Widevine — une seule fois, 1 à 2 minutes.
-          </p>
-          <p class="hint mono" id="splash-elapsed"></p>
-          <button class="btn" id="splash-skip" hidden>Ouvrir sans attendre</button>
-        </div>
-      </section>
+    <aside class="sidebar">
+      <nav class="nav">
+        <button class="nav-item active" data-view="home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7" /><path d="M6 10v10h12V10" /></svg>
+          <span>Accueil</span>
+        </button>
+        <button class="nav-item" data-view="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <span>Recherche</span>
+        </button>
+        <button class="nav-item" data-view="library">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM11 4h4v16h-4zM17 4l4 15" /></svg>
+          <span>Bibliothèque</span>
+        </button>
+      </nav>
 
-      <section class="panel" data-panel="welcome">
-        <div class="card welcome">
-          <img class="welcome-icon" src="assets/icon.png" alt="" draggable="false" />
-          <h1>Prime Video Desktop</h1>
-          <p class="tagline">Client non officiel · lecteur intégré</p>
-          <p class="text">
-            Prime Video s’affiche directement dans cette fenêtre, sans navigateur externe.
-            La lecture des vidéos utilise le module Widevine inclus dans l’application.
-          </p>
-          <ul class="facts">
-            <li>Un abonnement Amazon Prime actif est nécessaire.</li>
-            <li>
-              Prime Video exige une signature VMP de production. Si la lecture est refusée
-              (erreur 7132), les commandes de signature gratuite sont dans les paramètres.
-            </li>
-            <li>Aucun contournement de DRM, aucun contenu copié.</li>
-          </ul>
-          <div class="row end">
-            <button class="btn" id="welcome-settings">Paramètres</button>
-            <button class="btn primary" id="welcome-start">Ouvrir Prime Video</button>
+      <div class="side-section">
+        <h4>Ma musique</h4>
+        <button class="side-item" data-lib="favorites">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.5 12 20 12 20z" /></svg>
+          <span>Favoris</span>
+          <em id="count-fav">0</em>
+        </button>
+        <button class="side-item" data-lib="history">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></svg>
+          <span>Historique</span>
+        </button>
+      </div>
+
+      <div class="side-card">
+        <h4>Compte YouTube</h4>
+        <p>Connecte-toi pour retrouver ta bibliothèque et le son Premium.</p>
+        <button class="soft-btn" id="side-login">Ouvrir la connexion</button>
+      </div>
+
+      <div class="side-footer">
+        <span>Version <b id="app-version">–</b></span>
+        <span id="key-indicator" class="mini-badge">Hors ligne</span>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section class="view" id="view-home">
+        <header class="view-head">
+          <div>
+            <p class="eyebrow">YTM studio</p>
+            <h1 id="greeting">Bonsoir</h1>
+            <p class="sub" id="home-sub">Ta musique, dans une interface qui t’appartient.</p>
           </div>
-        </div>
-      </section>
+          <button class="soft-btn" id="refresh-home">Actualiser</button>
+        </header>
 
-      <section class="panel" data-panel="settings">
-        <div class="card settings-card">
-          <header class="card-head">
-            <div>
-              <h2>Paramètres</h2>
-              <p class="hint">Version <span id="app-version">–</span> · lecteur intégré</p>
+        <div class="banner" id="key-banner" hidden>
+          <div>
+            <h3>La recherche attend ta clé API</h3>
+            <p>Ajoute une clé YouTube gratuite pour chercher et découvrir des titres. La clé reste sur ce PC.</p>
+          </div>
+          <button class="primary-btn" id="banner-key">Ajouter une clé</button>
+        </div>
+
+        <section class="hero" id="hero" hidden>
+          <div class="hero-copy">
+            <p class="eyebrow">À découvrir</p>
+            <h2 id="hero-title"></h2>
+            <p id="hero-artist" class="sub"></p>
+            <div class="row">
+              <button class="primary-btn" id="hero-play">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                Écouter
+              </button>
+              <button class="soft-btn" id="hero-fav">Favori</button>
             </div>
-            <button class="tb-btn" data-close title="Fermer" aria-label="Fermer">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </header>
-
-          <div class="card-body">
-            <section class="block">
-              <div class="row between">
-                <div>
-                  <h3>Module de lecture</h3>
-                  <p id="drm-text" class="text">Vérification du module Widevine…</p>
-                </div>
-                <span class="badge" id="drm-badge">Vérification…</span>
-              </div>
-              <div class="row actions">
-                <button class="btn" id="check-drm">Vérifier Widevine</button>
-                <button class="btn" id="restart-app">Redémarrer l’application</button>
-                <button class="btn" id="open-logs">Ouvrir le journal</button>
-                <button class="btn" id="devtools">Outils de développement</button>
-              </div>
-              <p class="hint mono multiline" id="drm-details"></p>
-            </section>
-
-            <section class="block">
-              <h3>Signature VMP (obligatoire pour la lecture)</h3>
-              <p class="text">
-                Prime Video refuse la lecture tant que l’application n’est pas signée. Le service
-                castlabs EVS est gratuit. Lancez ces commandes sur ce PC, puis relancez
-                l’application.
-              </p>
-              <pre id="sign-commands" class="code">pip install castlabs-evs</pre>
-              <div class="row actions">
-                <button class="btn" id="copy-sign">Copier les commandes</button>
-                <button class="btn" id="evs-link">Guide EVS</button>
-              </div>
-            </section>
-
-            <section class="block">
-              <h3>Fenêtre</h3>
-              <label class="check">
-                <input type="checkbox" id="topmost" />
-                <span>Toujours au-dessus des autres fenêtres</span>
-              </label>
-            </section>
-
-            <section class="block">
-              <h3>Données</h3>
-              <p class="mono" id="data-dir">–</p>
-              <div class="row actions">
-                <button class="btn" id="open-folder">Ouvrir le dossier</button>
-                <button class="btn danger" id="reset">Réinitialiser la session</button>
-              </div>
-              <p class="hint">La réinitialisation supprime les cookies et la connexion au compte.</p>
-            </section>
-
-            <section class="block about">
-              <h3>À propos</h3>
-              <p class="text">
-                Projet communautaire non officiel, sans affiliation avec Amazon. Le contenu
-                protégé est lu par le module Widevine de l’application ; aucune donnée n’est
-                envoyée ailleurs.
-              </p>
-            </section>
           </div>
+          <img id="hero-art" class="hero-art" alt="" />
+        </section>
+
+        <section class="shelf" id="shelf-popular">
+          <div class="shelf-head">
+            <h2>Populaires maintenant</h2>
+            <span class="sub">Les tendances des charts musique</span>
+          </div>
+          <div class="cards" id="popular-cards"></div>
+          <div class="skeleton-grid" id="popular-skeleton">
+            <div class="skeleton card"></div>
+            <div class="skeleton card"></div>
+            <div class="skeleton card"></div>
+            <div class="skeleton card"></div>
+            <div class="skeleton card"></div>
+          </div>
+        </section>
+
+        <section class="shelf" id="shelf-history">
+          <div class="shelf-head">
+            <h2>Récemment écouté</h2>
+            <button class="link-btn" data-goto="library">Tout voir</button>
+          </div>
+          <div class="rows" id="home-history"></div>
+          <div class="empty small" id="home-history-empty">Les titres écoutés apparaîtront ici.</div>
+        </section>
+
+        <section class="shelf" id="shelf-favorites">
+          <div class="shelf-head">
+            <h2>Tes favoris</h2>
+            <button class="link-btn" data-goto="library">Tout voir</button>
+          </div>
+          <div class="rows" id="home-favorites"></div>
+          <div class="empty small" id="home-favorites-empty">Ajoute un cœur à un titre pour le retrouver ici.</div>
+        </section>
+      </section>
+
+      <section class="view" id="view-search" hidden>
+        <header class="view-head">
+          <div>
+            <p class="eyebrow">Recherche</p>
+            <h1>Nouvelle écoute</h1>
+          </div>
+        </header>
+
+        <div class="search-big">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input id="search-input" type="search" placeholder="Artiste, titre, album…" autocomplete="off" spellcheck="false" />
+          <button class="primary-btn" id="search-btn">Chercher</button>
+        </div>
+
+        <p class="sub" id="search-status"></p>
+        <div class="rows" id="search-results"></div>
+        <div class="empty" id="search-empty" hidden>
+          <h3>Tape une recherche</h3>
+          <p>Les résultats viennent de l’API officielle YouTube. La lecture se fait dans YouTube Music.</p>
         </div>
       </section>
 
-      <section class="panel" data-panel="error">
-        <div class="card">
-          <h2 id="error-title">Erreur</h2>
-          <p id="error-text" class="text"></p>
-          <div class="row end">
-            <button class="btn" id="error-settings">Paramètres</button>
-            <button class="btn primary" id="error-retry">Réessayer</button>
+      <section class="view" id="view-library" hidden>
+        <header class="view-head">
+          <div>
+            <p class="eyebrow">Bibliothèque</p>
+            <h1>Ma musique</h1>
+            <p class="sub" id="library-sub">0 titre</p>
           </div>
-        </div>
-      </section>
+          <div class="tabs">
+            <button class="tab active" data-tab="favorites">Favoris</button>
+            <button class="tab" data-tab="history">Historique</button>
+          </div>
+        </header>
 
-      <section class="panel" data-panel="drm">
-        <div class="card">
-          <h2>Module de lecture indisponible</h2>
-          <p class="text">
-            Le téléchargement du module Widevine a échoué ou n’a pas répondu. Vérifiez la
-            connexion Internet (les serveurs de Google doivent être accessibles), puis
-            redémarrez l’application. Un antivirus ou un pare-feu peut aussi bloquer le
-            téléchargement.
-          </p>
-          <p id="drm-error-text" class="mono multiline"></p>
-          <p id="drm-host-text" class="mono multiline" hidden></p>
-          <p class="hint">Le journal complet est disponible dans les paramètres.</p>
-          <div class="row end">
-            <button class="btn" id="drm-settings">Paramètres</button>
-            <button class="btn" id="drm-continue">Continuer sans lecture</button>
-            <button class="btn primary" id="drm-restart">Redémarrer l’application</button>
-          </div>
+        <div class="rows" id="library-rows"></div>
+        <div class="empty" id="library-empty" hidden>
+          <h3>Rien ici pour le moment</h3>
+          <p>Ajoute des favoris ou écoute un titre pour remplir ta bibliothèque.</p>
+        </div>
+        <div class="row library-actions">
+          <button class="soft-btn" id="clear-history" hidden>Effacer l’historique</button>
         </div>
       </section>
     </main>
+
+    <aside class="drawer" id="queue-drawer" hidden>
+      <header>
+        <h2>File d’attente</h2>
+        <button class="icon-btn" id="queue-close" aria-label="Fermer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+      <div class="rows small" id="queue-list"></div>
+      <p class="empty small" id="queue-empty">La file est vide.</p>
+    </aside>
+
+    <section class="now-playing" id="now-playing" hidden>
+      <div class="np-backdrop" id="np-backdrop"></div>
+      <header class="np-head">
+        <button class="icon-btn" id="np-close" aria-label="Fermer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <span>En lecture</span>
+        <button class="soft-btn" id="np-queue">File d’attente</button>
+      </header>
+
+      <div class="np-grid">
+        <div class="np-left">
+          <img id="np-art" class="np-art" alt="" />
+          <h1 id="np-title">Rien en lecture</h1>
+          <p id="np-artist" class="sub"></p>
+
+          <div class="np-controls">
+            <button class="icon-btn" id="np-shuffle" title="Aléatoire">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l10 10h4" /><path d="M17 3l4 4-4 4" /><path d="M3 17h4l3-3" /><path d="M17 21l4-4-4-4" /></svg>
+            </button>
+            <button class="icon-btn" id="np-prev" title="Précédent">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" /><path d="M19 5L9 12l10 7z" /></svg>
+            </button>
+            <button class="play-btn big" id="np-play" aria-label="Lecture">
+              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+            </button>
+            <button class="icon-btn" id="np-next" title="Suivant">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M5 5l10 7-10 7z" /></svg>
+            </button>
+            <button class="icon-btn" id="np-repeat" title="Répéter">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12V8a4 4 0 0 1 4-4h10" /><path d="M15 1l3 3-3 3" /><path d="M20 12v4a4 4 0 0 1-4 4H6" /><path d="M9 23l-3-3 3-3" /></svg>
+            </button>
+          </div>
+
+          <div class="seek-row big">
+            <span id="np-time">0:00</span>
+            <input id="np-seek" type="range" min="0" max="1000" value="0" />
+            <span id="np-duration">0:00</span>
+          </div>
+
+          <div class="np-extra">
+            <button class="soft-btn" id="np-fav">Favori</button>
+            <button class="soft-btn" id="np-lyrics-toggle">Paroles</button>
+            <button class="soft-btn" id="np-login">Connexion</button>
+          </div>
+        </div>
+
+        <div class="np-right">
+          <div class="lyrics-head">
+            <h2>Paroles</h2>
+            <span class="sub" id="lyrics-status"></span>
+          </div>
+          <div class="lyrics" id="lyrics-lines"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="playerbar">
+      <div class="now-track">
+        <div class="now-art">
+          <img id="pb-art" alt="" />
+          <span class="eq" id="pb-eq"><i></i><i></i><i></i></span>
+        </div>
+        <div class="now-meta">
+          <span class="now-title" id="pb-title">Rien en lecture</span>
+          <span class="now-artist" id="pb-artist">Choisis un titre</span>
+        </div>
+        <button class="icon-btn heart" id="pb-fav" title="Favori" aria-label="Favori">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.5 12 20 12 20z" /></svg>
+        </button>
+      </div>
+
+      <div class="transport">
+        <div class="transport-buttons">
+          <button class="icon-btn" id="pb-shuffle" title="Aléatoire">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l10 10h4" /><path d="M17 3l4 4-4 4" /><path d="M3 17h4l3-3" /><path d="M17 21l4-4-4-4" /></svg>
+          </button>
+          <button class="icon-btn" id="pb-prev" title="Précédent">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" /><path d="M19 5L9 12l10 7z" /></svg>
+          </button>
+          <button class="play-btn" id="pb-play" aria-label="Lecture">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+          </button>
+          <button class="icon-btn" id="pb-next" title="Suivant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M5 5l10 7-10 7z" /></svg>
+          </button>
+          <button class="icon-btn" id="pb-repeat" title="Répéter">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12V8a4 4 0 0 1 4-4h10" /><path d="M15 1l3 3-3 3" /><path d="M20 12v4a4 4 0 0 1-4 4H6" /><path d="M9 23l-3-3 3-3" /></svg>
+          </button>
+        </div>
+        <div class="seek-row">
+          <span id="pb-time">0:00</span>
+          <input id="pb-seek" type="range" min="0" max="1000" value="0" />
+          <span id="pb-duration">0:00</span>
+        </div>
+      </div>
+
+      <div class="extras">
+        <button class="icon-btn" id="pb-lyrics" title="Paroles">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 11h10M5 16h7M17 14l3 3-3 3" /></svg>
+        </button>
+        <button class="icon-btn" id="pb-queue" title="File d’attente">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h11M4 17h7" /><path d="M18 12v7l4-2" /></svg>
+        </button>
+        <div class="volume">
+          <button class="icon-btn" id="pb-mute" title="Couper le son">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 4V6L7 10z" /><path d="M16 9a4 4 0 0 1 0 6" /><path d="M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+          </button>
+          <input id="pb-volume" type="range" min="0" max="100" value="80" />
+        </div>
+        <button class="icon-btn" id="pb-expand" title="Plein écran" aria-label="Plein écran">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5" /></svg>
+        </button>
+      </div>
+    </footer>
+
+    <div class="modal" id="setup-modal" hidden>
+      <div class="modal-card">
+        <header class="modal-head">
+          <div>
+            <p class="eyebrow">Première configuration</p>
+            <h2>Active la recherche YouTube</h2>
+          </div>
+          <button class="icon-btn" data-close="setup-modal" aria-label="Fermer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+        <p class="text">
+          YTM studio utilise l’API officielle YouTube pour chercher des titres. Il te faut une clé
+          gratuite, liée à ton compte Google.
+        </p>
+        <ol class="steps">
+          <li>Ouvre Google Cloud et connecte-toi.</li>
+          <li>Active « YouTube Data API v3 ».</li>
+          <li>Crée une clé API, puis colle-la ci-dessous.</li>
+        </ol>
+        <button class="soft-btn" id="setup-console">Ouvrir Google Cloud</button>
+        <label class="field">
+          <span>Clé API</span>
+          <input id="setup-key" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+        </label>
+        <p class="form-error" id="setup-error"></p>
+        <div class="row end">
+          <button class="soft-btn" id="setup-skip">Plus tard</button>
+          <button class="primary-btn" id="setup-save">Enregistrer et tester</button>
+        </div>
+        <p class="hint">
+          La clé reste sur ce PC. La lecture utilise le lecteur YouTube Music officiel : les
+          publicités sont conservées et le son Premium dépend de ton compte connecté.
+        </p>
+      </div>
+    </div>
+
+    <div class="modal" id="settings-modal" hidden>
+      <div class="modal-card">
+        <header class="modal-head">
+          <div>
+            <p class="eyebrow">Réglages</p>
+            <h2>Paramètres</h2>
+          </div>
+          <button class="icon-btn" data-close="settings-modal" aria-label="Fermer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+
+        <section class="settings-block">
+          <h3>Couleur d’accent</h3>
+          <div class="swatches" id="swatches">
+            <button class="swatch" data-accent="violet" style="--swatch: #a78bfa" aria-label="Violet"></button>
+            <button class="swatch" data-accent="cyan" style="--swatch: #22d3ee" aria-label="Cyan"></button>
+            <button class="swatch" data-accent="emerald" style="--swatch: #34d399" aria-label="Émeraude"></button>
+            <button class="swatch" data-accent="rose" style="--swatch: #fb7185" aria-label="Rose"></button>
+            <button class="swatch" data-accent="amber" style="--swatch: #fbbf24" aria-label="Ambre"></button>
+          </div>
+        </section>
+
+        <section class="settings-block">
+          <h3>Clé API YouTube</h3>
+          <label class="field">
+            <span>Clé</span>
+            <input id="settings-key" type="password" autocomplete="off" spellcheck="false" />
+          </label>
+          <p class="form-error" id="settings-error"></p>
+          <div class="row">
+            <button class="soft-btn" id="settings-save">Enregistrer et tester</button>
+            <button class="soft-btn" id="settings-console">Google Cloud</button>
+          </div>
+        </section>
+
+        <section class="settings-block">
+          <h3>Compte</h3>
+          <p class="text">Connecte-toi dans la fenêtre YouTube Music pour ton compte et le son Premium.</p>
+          <div class="row">
+            <button class="soft-btn" id="settings-login">Ouvrir la connexion</button>
+            <button class="soft-btn" id="settings-folder">Dossier de données</button>
+          </div>
+        </section>
+
+        <section class="settings-block">
+          <h3>Fenêtre</h3>
+          <label class="check">
+            <input type="checkbox" id="settings-topmost" />
+            <span>Toujours au-dessus</span>
+          </label>
+        </section>
+
+        <section class="settings-block">
+          <h3>À propos</h3>
+          <p class="text">
+            YTM studio <b id="settings-version">–</b>. Client non officiel, sans affiliation avec
+            Google ou YouTube. Aucun téléchargement, aucune publicité supprimée, aucune protection
+            contournée.
+          </p>
+          <div class="row">
+            <button class="soft-btn" id="settings-devtools">Outils de développement</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <template id="row-template">
+      <div class="track-row">
+        <div class="row-art">
+          <img alt="" loading="lazy" />
+          <span class="row-play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </span>
+        </div>
+        <div class="row-info">
+          <span class="row-title"></span>
+          <span class="row-artist"></span>
+        </div>
+        <span class="row-duration"></span>
+        <div class="row-actions">
+          <button class="icon-btn heart" data-action="favorite" title="Favori" aria-label="Favori">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.5 12 20 12 20z" /></svg>
+          </button>
+          <button class="icon-btn" data-action="play" title="Lire" aria-label="Lire">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <template id="card-template">
+      <article class="music-card">
+        <div class="card-art">
+          <img alt="" loading="lazy" />
+          <button class="card-play" data-action="play" aria-label="Lire">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </button>
+        </div>
+        <div class="card-title"></div>
+        <div class="card-artist"></div>
+      </article>
+    </template>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="ui.js"></script>

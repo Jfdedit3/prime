@@ -1,82 +1,95 @@
 'use strict';
 
-// Prime Video Desktop — client non officiel avec lecteur intégré.
-// Le contenu Prime Video est affiché dans une WebContentsView de la fenêtre.
-// Le module Widevine vient de la distribution castlabs (ECS) et est installé
-// au premier démarrage via l'API `components`.
+// YTM Desktop — client YouTube Music non officiel.
+// L'interface est entièrement maison. La lecture utilise le lecteur YouTube
+// Music officiel dans une fenêtre cachée (aucun téléchargement, aucune pub
+// supprimée, aucune protection contournée).
 
 const path = require('node:path');
 const fs = require('node:fs');
 const {
   app,
   BrowserWindow,
-  WebContentsView,
   Menu,
-  MenuItem,
+  Tray,
   ipcMain,
-  session,
   shell,
-  clipboard,
   screen,
   nativeTheme,
-  components,
+  globalShortcut,
+  session,
 } = require('electron');
 
-const APP_NAME = 'Prime Video Desktop';
-const APP_ID = 'io.github.jfdedit3.primevideo';
-const HOME_URL = 'https://www.primevideo.com/';
-const CHROME_HEIGHT = 46;
-const EVS_URL = 'https://github.com/castlabs/electron-releases/wiki/EVS';
-const WIDEVINE_INSTALL_TIMEOUT_MS = 90_000;
-
-const PARTITION = 'persist:prime';
+const APP_NAME = 'YTM Desktop';
+const APP_ID = 'io.github.jfdedit3.ytm';
+const YTM_URL = 'https://music.youtube.com/';
+const API_ROOT = 'https://www.googleapis.com/youtube/v3';
+const PARTITION = 'persist:ytm';
+const MAX_HISTORY = 100;
+const POPULAR_TTL = 30 * 60 * 1000;
+const SMOKE_TIMEOUT = 20_000;
 
 let win = null;
-let site = null;
+let player = null;
 let ses = null;
-let panel = null;
-let siteAttached = false;
+let tray = null;
+let quitting = false;
+let uiReady = false;
+let playerReady = false;
+let pollTimer = null;
+let pollBusy = false;
+let endHandled = false;
+let mismatchHandled = false;
+let mismatchGuardUntil = 0;
+let dataDir = '';
+let settingsPath = '';
+let libraryPath = '';
+let windowStatePath = '';
 let saveTimer = null;
-let drmProbe = null;
-let drmSkipped = false;
-let htmlFullscreen = false;
+let volumeSaveTimer = null;
+let smokeTimer = null;
+
+const smokeOut = readArg('--smoke-out=');
 
 let settings = {
+  apiKey: '',
+  accent: 'violet',
+  volume: 0.8,
   alwaysOnTop: false,
-  firstRun: true,
-  lastUrl: HOME_URL,
+};
+
+let library = {
+  favorites: [],
+  history: [],
 };
 
 let windowState = {
-  width: 1280,
+  width: 1240,
   height: 820,
   x: null,
   y: null,
   maximized: false,
 };
 
-let uiState = {
+let playerState = {
+  playing: false,
+  time: 0,
+  duration: 0,
+  volume: 0.8,
+  muted: false,
   title: '',
-  canGoBack: false,
-  canGoForward: false,
-  loading: false,
-  topmost: false,
-  maximized: false,
-  fullscreen: false,
+  artist: '',
+  artwork: '',
+  videoId: null,
 };
 
-const drm = {
-  state: 'starting',
-  message: '',
-  status: null,
-};
-
-let dataDir = '';
-let settingsPath = '';
-let windowStatePath = '';
-let lastUrl = HOME_URL;
-
-const smokeOut = readArg('--smoke-out=');
+let queue = [];
+let queueIndex = -1;
+let currentTrack = null;
+let shuffle = false;
+let repeat = 'off';
+let popularCache = { at: 0, items: [] };
+let lyricsCache = new Map();
 
 function readArg(prefix) {
   const found = process.argv.find((value) => value.startsWith(prefix));
@@ -85,11 +98,13 @@ function readArg(prefix) {
 
 function log(level, message) {
   try {
-    const line = `${new Date().toISOString()} [${level}] ${message}\n`;
     fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
-    fs.appendFileSync(path.join(dataDir, 'logs', 'desktop.log'), line);
+    fs.appendFileSync(
+      path.join(dataDir, 'logs', 'desktop.log'),
+      `${new Date().toISOString()} [${level}] ${message}\n`
+    );
   } catch {
-    // Un journal ne doit jamais bloquer l'application.
+    // Le journal ne doit jamais bloquer l'application.
   }
 }
 
@@ -120,16 +135,14 @@ function saveSettings() {
   writeJson(settingsPath, settings);
 }
 
-function scheduleSaveWindowState() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveWindowState, 400);
+function saveLibrary() {
+  writeJson(libraryPath, library);
 }
 
 function saveWindowState() {
   if (!win || win.isFullScreen()) {
     return;
   }
-
   const maximized = win.isMaximized();
   const state = { ...windowState, maximized };
   if (!maximized) {
@@ -143,10 +156,15 @@ function saveWindowState() {
   writeJson(windowStatePath, state);
 }
 
+function scheduleSaveWindowState() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveWindowState, 400);
+}
+
 function clampWindowState(state) {
   const displays = screen.getAllDisplays();
-  const width = Math.min(Math.max(state.width || 1280, 980), 3840);
-  const height = Math.min(Math.max(state.height || 820, 620), 2160);
+  const width = Math.min(Math.max(state.width || 1240, 980), 3840);
+  const height = Math.min(Math.max(state.height || 820, 640), 2160);
 
   if (typeof state.x === 'number' && typeof state.y === 'number') {
     const visible = displays.some((display) => {
@@ -166,122 +184,654 @@ function clampWindowState(state) {
   return { width, height, x: undefined, y: undefined, maximized: Boolean(state.maximized) };
 }
 
+function decodeHtml(value) {
+  return String(value ?? '')
+    .replace(/&#(\d+);/g, (_match, number) => String.fromCodePoint(Number(number)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, number) => String.fromCodePoint(parseInt(number, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function bestThumbnail(thumbnails) {
+  if (!thumbnails) {
+    return '';
+  }
+  const order = ['maxres', 'standard', 'high', 'medium', 'default'];
+  for (const key of order) {
+    if (thumbnails[key] && thumbnails[key].url) {
+      return thumbnails[key].url;
+    }
+  }
+  return '';
+}
+
+function parseIsoDuration(value) {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(value || ''));
+  if (!match) {
+    return 0;
+  }
+  return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+}
+
+function normalizeTrack(track) {
+  return {
+    videoId: String(track && track.videoId ? track.videoId : ''),
+    title: String(track && track.title ? track.title : 'Titre inconnu').slice(0, 300),
+    artist: String(track && track.artist ? track.artist : 'Artiste inconnu').slice(0, 200),
+    artwork: /^https:\/\//.test(String(track && track.artwork ? track.artwork : ''))
+      ? String(track.artwork)
+      : '',
+    duration: Number(track && track.duration) || 0,
+  };
+}
+
+function isValidTrack(track) {
+  return track && typeof track.videoId === 'string' && /^[\w-]{11}$/.test(track.videoId);
+}
+
+async function fetchJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { Accept: 'application/json', ...(options.headers || {}) },
+    signal: AbortSignal.timeout(12_000),
+  });
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      payload && payload.error && payload.error.message
+        ? payload.error.message
+        : `Erreur réseau HTTP ${response.status}.`;
+    const error = new Error(message);
+    error.status = response.status;
+    error.reason = payload && payload.error ? payload.error.status : '';
+    throw error;
+  }
+
+  return payload;
+}
+
+function apiUrl(resource, params) {
+  const search = new URLSearchParams({ ...params, key: settings.apiKey });
+  return `${API_ROOT}/${resource}?${search.toString()}`;
+}
+
+async function searchMusic(query) {
+  const text = String(query || '').trim();
+  if (text.length < 2) {
+    return { ok: true, items: [] };
+  }
+  if (!settings.apiKey) {
+    return { ok: false, code: 'missing-key', message: 'Ajoute une clé API YouTube dans les paramètres.' };
+  }
+
+  try {
+    const payload = await fetchJson(
+      apiUrl('search', {
+        part: 'snippet',
+        type: 'video',
+        videoCategoryId: '10',
+        maxResults: '25',
+        q: text,
+      })
+    );
+
+    const items = (payload.items || [])
+      .filter((item) => item.id && item.id.videoId)
+      .map((item) =>
+        normalizeTrack({
+          videoId: item.id.videoId,
+          title: decodeHtml(item.snippet.title),
+          artist: decodeHtml(item.snippet.channelTitle),
+          artwork: bestThumbnail(item.snippet.thumbnails),
+        })
+      );
+
+    return { ok: true, items };
+  } catch (error) {
+    return apiError(error);
+  }
+}
+
+function apiError(error) {
+  if (error.status === 403) {
+    return {
+      ok: false,
+      code: 'quota',
+      message:
+        'YouTube refuse la requête : clé invalide, API YouTube Data v3 désactivée, ou quota du jour dépassé.',
+    };
+  }
+  if (error.status === 400) {
+    return { ok: false, code: 'key', message: `Clé API refusée : ${error.message}` };
+  }
+  return { ok: false, code: 'network', message: error.message || 'Erreur réseau.' };
+}
+
+async function popularMusic() {
+  if (Date.now() - popularCache.at < POPULAR_TTL && popularCache.items.length > 0) {
+    return { ok: true, items: popularCache.items };
+  }
+  if (!settings.apiKey) {
+    return { ok: false, code: 'missing-key', message: 'Ajoute une clé API YouTube dans les paramètres.' };
+  }
+
+  try {
+    const payload = await fetchJson(
+      apiUrl('videos', {
+        part: 'snippet,contentDetails',
+        chart: 'mostPopular',
+        videoCategoryId: '10',
+        maxResults: '12',
+      })
+    );
+
+    const items = (payload.items || []).map((item) =>
+      normalizeTrack({
+        videoId: item.id,
+        title: decodeHtml(item.snippet.title),
+        artist: decodeHtml(item.snippet.channelTitle),
+        artwork: bestThumbnail(item.snippet.thumbnails),
+        duration: parseIsoDuration(item.contentDetails && item.contentDetails.duration),
+      })
+    );
+
+    popularCache = { at: Date.now(), items };
+    return { ok: true, items };
+  } catch (error) {
+    return apiError(error);
+  }
+}
+
+async function getLyrics(trackInput) {
+  const track = normalizeTrack(trackInput || {});
+  const key = `${track.title}::${track.artist}`;
+
+  if (lyricsCache.has(key)) {
+    return lyricsCache.get(key);
+  }
+
+  if (!track.title || !track.artist) {
+    return { ok: false, message: 'Titre inconnu.' };
+  }
+
+  try {
+    const search = new URLSearchParams({
+      track_name: track.title,
+      artist_name: track.artist,
+    });
+
+    let payload = null;
+    let response = await fetch(`https://lrclib.net/api/get?${search.toString()}`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.0' },
+      signal: AbortSignal.timeout(9_000),
+    });
+
+    if (response.ok) {
+      payload = await response.json();
+    } else {
+      const query = new URLSearchParams({ q: `${track.title} ${track.artist}` });
+      response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
+        headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.0' },
+        signal: AbortSignal.timeout(9_000),
+      });
+      if (response.ok) {
+        const results = await response.json();
+        payload = Array.isArray(results) ? results.find((item) => item.syncedLyrics) || results[0] : null;
+      }
+    }
+
+    if (!payload) {
+      const missing = { ok: false, message: 'Aucune parole trouvée.' };
+      lyricsCache.set(key, missing);
+      return missing;
+    }
+
+    const result = {
+      ok: true,
+      synced: payload.syncedLyrics || '',
+      plain: payload.plainLyrics || '',
+    };
+    lyricsCache.set(key, result);
+    if (lyricsCache.size > 60) {
+      lyricsCache.delete(lyricsCache.keys().next().value);
+    }
+    return result;
+  } catch (error) {
+    return { ok: false, message: 'Paroles indisponibles hors connexion.' };
+  }
+}
+
+function currentPayload() {
+  return {
+    track: currentTrack,
+    playing: Boolean(playerState.playing),
+    time: Number(playerState.time) || 0,
+    duration: Number(playerState.duration) || (currentTrack && currentTrack.duration) || 0,
+    volume: Number(playerState.volume) || settings.volume,
+    muted: Boolean(playerState.muted),
+    shuffle,
+    repeat,
+    queue,
+    index: queueIndex,
+    ready: playerReady,
+  };
+}
+
+function configPayload() {
+  return {
+    version: app.getVersion(),
+    dataDir,
+    hasKey: Boolean(settings.apiKey),
+    accent: settings.accent,
+    volume: settings.volume,
+    favorites: library.favorites,
+    history: library.history,
+    alwaysOnTop: settings.alwaysOnTop,
+    urls: {
+      console: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+      music: YTM_URL,
+    },
+  };
+}
+
 function send(channel, payload) {
   if (win && !win.isDestroyed() && win.webContents) {
     win.webContents.send(channel, payload);
   }
 }
 
-function statusPayload() {
-  return {
-    version: app.getVersion(),
-    firstRun: settings.firstRun,
-    dataDir,
-    exeDir: path.dirname(app.getPath('exe')),
-    drm,
-    probe: drmProbe,
-    diagnostics: {
-      cdm: cdmDetails(),
-      logPath: path.join(dataDir, 'logs', 'desktop.log'),
-    },
-    settings: { alwaysOnTop: settings.alwaysOnTop },
-    urls: { evs: EVS_URL, home: HOME_URL },
+function sendLibrary() {
+  send('library:state', { favorites: library.favorites, history: library.history });
+}
+
+function sendPlayer() {
+  send('player:state', currentPayload());
+}
+
+function normalizeLibrary() {
+  const favorites = Array.isArray(library.favorites) ? library.favorites.filter(isValidTrack) : [];
+  const history = Array.isArray(library.history) ? library.history.filter(isValidTrack) : [];
+
+  library = {
+    favorites: favorites.map(normalizeTrack).slice(0, 300),
+    history: history.map(normalizeTrack).slice(0, MAX_HISTORY),
   };
 }
 
-function sendStatus() {
-  send('app:status', statusPayload());
+function addHistory(track) {
+  const clean = normalizeTrack(track);
+  library.history = [clean, ...library.history.filter((item) => item.videoId !== clean.videoId)].slice(
+    0,
+    MAX_HISTORY
+  );
+  saveLibrary();
+  sendLibrary();
 }
 
-function sendState() {
-  if (!site) {
-    uiState = { ...uiState, canGoBack: false, canGoForward: false, loading: false, title: '' };
+function toggleFavorite(trackInput) {
+  const track = normalizeTrack(trackInput);
+  if (!track.videoId) {
+    return { ok: false };
+  }
+
+  const exists = library.favorites.some((item) => item.videoId === track.videoId);
+  if (exists) {
+    library.favorites = library.favorites.filter((item) => item.videoId !== track.videoId);
   } else {
-    const wc = site.webContents;
-    const history = wc.navigationHistory;
-    uiState = {
-      ...uiState,
-      title: uiState.title,
-      canGoBack: history ? history.canGoBack() : wc.canGoBack(),
-      canGoForward: history ? history.canGoForward() : wc.canGoForward(),
-      loading: wc.isLoading(),
-      topmost: settings.alwaysOnTop,
-      maximized: win ? win.isMaximized() : false,
-      fullscreen: win ? win.isFullScreen() : false,
+    library.favorites = [track, ...library.favorites].slice(0, 300);
+  }
+
+  saveLibrary();
+  sendLibrary();
+  return { ok: true, favorite: !exists };
+}
+
+function createPlayer() {
+  player = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    show: false,
+    focusable: true,
+    title: 'YouTube Music',
+    backgroundColor: '#030303',
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: PARTITION,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+
+  player.webContents.setUserAgent(
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${
+      process.versions.chrome || '142.0.0.0'
+    } Safari/537.36`
+  );
+
+  const loadHome = () => {
+    player.loadURL(YTM_URL).catch((error) => log('WARN', `Chargement YTM impossible : ${error.message}`));
+  };
+
+  player.webContents.on('did-finish-load', () => {
+    playerReady = true;
+    sendPlayer();
+    setTimeout(() => {
+      playerExec(
+        `(() => { const v = document.querySelector('video'); if (v) { v.volume = ${Number(settings.volume) || 0.8}; } })()`
+      ).catch(() => {});
+      forcePlay().catch(() => {});
+    }, 1200);
+  });
+
+  player.webContents.on('did-fail-load', (_event, code, description) => {
+    log('WARN', `Échec YTM ${code} ${description}`);
+    playerReady = false;
+    sendPlayer();
+  });
+
+  player.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https:\/\/)([a-z0-9-]+\.)?(youtube\.com|google\.com)\//i.test(url)) {
+      player.loadURL(url).catch(() => {});
+    } else if (/^https:\/\//i.test(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  player.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+      player.hide();
+    }
+  });
+
+  player.on('closed', () => {
+    player = null;
+    playerReady = false;
+  });
+
+  loadHome();
+}
+
+function playerExec(code) {
+  if (!player || player.isDestroyed()) {
+    return Promise.reject(new Error('Lecteur indisponible.'));
+  }
+  return player.webContents.executeJavaScript(code, true);
+}
+
+function readPlayerState() {
+  return playerExec(`(() => {
+    const video = document.querySelector('video');
+    const media = navigator.mediaSession && navigator.mediaSession.metadata;
+    const artwork = media && media.artwork && media.artwork.length
+      ? media.artwork[media.artwork.length - 1].src
+      : '';
+    return {
+      playing: video ? !video.paused && !video.ended : false,
+      time: video ? Number(video.currentTime) || 0 : 0,
+      duration: video ? Number(video.duration) || 0 : 0,
+      volume: video ? Number(video.volume) : 0.8,
+      muted: video ? Boolean(video.muted) : false,
+      title: media ? media.title || '' : '',
+      artist: media ? media.artist || '' : '',
+      artwork,
+      videoId: new URL(location.href).searchParams.get('v') || null,
     };
-  }
-
-  if (win) {
-    const title = uiState.title ? `${uiState.title} — ${APP_NAME}` : APP_NAME;
-    if (win.getTitle() !== title) {
-      win.setTitle(title);
-    }
-  }
-
-  send('ui:state', uiState);
+  })()`);
 }
 
-function panelPayload(name, extra = {}) {
-  return { name, ...statusPayload(), ...extra };
+function forcePlay() {
+  return playerExec(`(() => {
+    const video = document.querySelector('video');
+    if (!video) return false;
+    if (video.paused) { video.play().catch(() => {}); }
+    return true;
+  })()`);
 }
 
-function showPanel(name, extra = {}) {
-  panel = { name, extra };
-
-  if (site && siteAttached) {
-    pausePlayback();
-    try {
-      win.contentView.removeChildView(site);
-      siteAttached = false;
-    } catch (error) {
-      log('WARN', `Retrait de la vue impossible : ${error.message}`);
-    }
-  }
-
-  send('ui:panel', panelPayload(name, extra));
-}
-
-function hidePanel() {
-  panel = null;
-  if (site && win && !siteAttached) {
-    try {
-      win.contentView.addChildView(site);
-      siteAttached = true;
-    } catch (error) {
-      log('WARN', `Ajout de la vue impossible : ${error.message}`);
-    }
-    layout();
-  }
-  send('ui:hide');
-}
-
-function pausePlayback() {
-  if (!site) {
+async function pollPlayer() {
+  if (!player || player.isDestroyed() || !playerReady || pollBusy) {
     return;
   }
-  site.webContents
-    .executeJavaScript(
-      '(() => { try { document.querySelectorAll("video").forEach((v) => { try { v.pause(); } catch (e) {} }); } catch (e) {} return true; })()'
-    )
-    .catch(() => {});
+
+  pollBusy = true;
+  try {
+    const next = await readPlayerState();
+    const wasPlaying = playerState.playing;
+    playerState = { ...playerState, ...next };
+
+    // YouTube Music peut enchaîner une recommandation après un titre. Si l'URL
+    // ne correspond plus au titre de notre file, on reprend la main.
+    let takenOver = false;
+    if (currentTrack && next.videoId && Date.now() >= mismatchGuardUntil) {
+      if (next.videoId === currentTrack.videoId) {
+        mismatchHandled = false;
+      } else if (!mismatchHandled) {
+        mismatchHandled = true;
+        takenOver = true;
+        log('INFO', `Lecture hors file (${next.videoId}) — reprise de la file.`);
+        if (repeat === 'one') {
+          playTrack(currentTrack);
+        } else {
+          handleTrackEnd();
+        }
+      }
+    }
+
+    if (!takenOver) {
+      if (next.playing) {
+        endHandled = false;
+      } else if (
+        wasPlaying &&
+        !endHandled &&
+        next.duration > 0 &&
+        next.time >= next.duration - 0.6
+      ) {
+        endHandled = true;
+        handleTrackEnd();
+      }
+    }
+
+    sendPlayer();
+  } catch {
+    // La page peut être en cours de navigation.
+  } finally {
+    pollBusy = false;
+  }
 }
 
-function layout() {
+function handleTrackEnd() {
+  if (repeat === 'one') {
+    playerExec(`(() => { const v = document.querySelector('video'); if (v) { v.currentTime = 0; v.play().catch(() => {}); } })()`).catch(
+      () => {}
+    );
+    return;
+  }
+
+  if (repeat === 'all' && queue.length > 0) {
+    goNext(true);
+    return;
+  }
+
+  if (queueIndex >= 0 && queueIndex < queue.length - 1) {
+    goNext();
+    return;
+  }
+
+  // Fin de la file : on arrête le lecteur au lieu de laisser YouTube Music
+  // enchaîner une recommandation hors de l'interface.
+  playerExec(`(() => { const v = document.querySelector('video'); if (v) v.pause(); })()`).catch(
+    () => {}
+  );
+}
+
+function playTrack(trackInput, list) {
+  const track = normalizeTrack(trackInput);
+  if (!track.videoId) {
+    return { ok: false, message: 'Titre invalide.' };
+  }
+
+  if (Array.isArray(list) && list.length > 0) {
+    queue = list.map(normalizeTrack).filter((item) => item.videoId);
+    queueIndex = queue.findIndex((item) => item.videoId === track.videoId);
+    if (queueIndex < 0) {
+      queue.unshift(track);
+      queueIndex = 0;
+    }
+  } else if (!queue.some((item) => item.videoId === track.videoId)) {
+    queue = [...queue, track];
+    queueIndex = queue.length - 1;
+  } else {
+    queueIndex = queue.findIndex((item) => item.videoId === track.videoId);
+  }
+
+  currentTrack = track;
+  addHistory(track);
+  endHandled = true;
+  mismatchHandled = false;
+  mismatchGuardUntil = Date.now() + 3000;
+  sendPlayer();
+
+  if (!player || player.isDestroyed()) {
+    createPlayer();
+  }
+
+  playerReady = false;
+  player
+    .loadURL(`${YTM_URL}watch?v=${encodeURIComponent(track.videoId)}`)
+    .then(() => {
+      setTimeout(() => forcePlay().catch(() => {}), 900);
+      setTimeout(() => forcePlay().catch(() => {}), 2500);
+    })
+    .catch((error) => log('WARN', `Lecture impossible : ${error.message}`));
+
+  return { ok: true };
+}
+
+function goNext(auto = false) {
+  if (queue.length === 0) {
+    playerExec('document.querySelector(".next-button")?.click()').catch(() => {});
+    return { ok: true };
+  }
+
+  if (repeat === 'one' && auto) {
+    handleTrackEnd();
+    return { ok: true };
+  }
+
+  const nextIndex = queueIndex >= 0 ? (queueIndex + 1) % queue.length : 0;
+  return playTrack(queue[nextIndex]);
+}
+
+function goPrev() {
+  if (playerState.time > 4) {
+    playerExec(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = 0; })()`).catch(
+      () => {}
+    );
+    return { ok: true };
+  }
+
+  if (queue.length === 0) {
+    playerExec('document.querySelector(".previous-button")?.click()').catch(() => {});
+    return { ok: true };
+  }
+
+  const prevIndex = queueIndex > 0 ? queueIndex - 1 : queue.length - 1;
+  return playTrack(queue[prevIndex]);
+}
+
+function togglePlay() {
+  if (!player || player.isDestroyed()) {
+    createPlayer();
+    return { ok: true };
+  }
+
+  playerExec(`(() => {
+    const video = document.querySelector('video');
+    if (!video) return false;
+    if (video.paused) { video.play().catch(() => {}); } else { video.pause(); }
+    return true;
+  })()`).catch(() => {});
+
+  return { ok: true };
+}
+
+function seekTo(seconds) {
+  const value = Math.max(0, Number(seconds) || 0);
+  playerExec(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${value}; })()`).catch(
+    () => {}
+  );
+  return { ok: true };
+}
+
+function setVolume(value) {
+  const volume = Math.min(1, Math.max(0, Number(value) || 0));
+  settings.volume = volume;
+  clearTimeout(volumeSaveTimer);
+  volumeSaveTimer = setTimeout(saveSettings, 400);
+  playerExec(
+    `(() => { const v = document.querySelector('video'); if (v) { v.volume = ${volume}; v.muted = false; } })()`
+  ).catch(() => {});
+  playerState.volume = volume;
+  playerState.muted = false;
+  sendPlayer();
+  return { ok: true, volume };
+}
+
+function toggleMute() {
+  playerExec(`(() => { const v = document.querySelector('video'); if (v) v.muted = !v.muted; })()`).catch(
+    () => {}
+  );
+  return { ok: true };
+}
+
+function toggleShuffle() {
+  shuffle = !shuffle;
+  if (shuffle && queue.length > 1) {
+    const current = queue[queueIndex];
+    const rest = queue.filter((item) => item.videoId !== (current && current.videoId));
+    for (let index = rest.length - 1; index > 0; index -= 1) {
+      const random = Math.floor(Math.random() * (index + 1));
+      [rest[index], rest[random]] = [rest[random], rest[index]];
+    }
+    queue = current ? [current, ...rest] : rest;
+    queueIndex = current ? 0 : -1;
+  }
+  sendPlayer();
+  return { ok: true, shuffle };
+}
+
+function cycleRepeat() {
+  repeat = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off';
+  sendPlayer();
+  return { ok: true, repeat };
+}
+
+function showWindow() {
   if (!win) {
     return;
   }
-
-  const [width, height] = win.getContentSize();
-  const toolbar = htmlFullscreen || win.isFullScreen() ? 0 : CHROME_HEIGHT;
-
-  if (site) {
-    site.setBounds({
-      x: 0,
-      y: toolbar,
-      width: Math.max(1, width),
-      height: Math.max(1, height - toolbar),
-    });
+  if (win.isMinimized()) {
+    win.restore();
   }
+  win.show();
+  win.focus();
 }
 
 function createWindow() {
@@ -293,10 +843,10 @@ function createWindow() {
     x: state.x,
     y: state.y,
     minWidth: 980,
-    minHeight: 620,
+    minHeight: 640,
     frame: false,
     show: false,
-    backgroundColor: '#0f171e',
+    backgroundColor: '#07080d',
     title: APP_NAME,
     icon: path.join(__dirname, '..', '..', 'build', 'icon.ico'),
     webPreferences: {
@@ -308,7 +858,6 @@ function createWindow() {
     },
   });
 
-  panel = { name: 'splash', extra: {} };
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   win.once('ready-to-show', () => {
@@ -316,39 +865,13 @@ function createWindow() {
     if (state.maximized) {
       win.maximize();
     }
-    layout();
-    sendState();
+    sendWindowState();
   });
 
   win.webContents.on('did-finish-load', () => {
-    sendStatus();
-    sendState();
-    if (panel) {
-      send('ui:panel', panelPayload(panel.name, panel.extra));
-    }
-    if (smokeOut) {
-      setTimeout(() => {
-        try {
-          fs.writeFileSync(
-            smokeOut,
-            JSON.stringify({
-              ok: true,
-              version: app.getVersion(),
-              title: win.getTitle(),
-              visible: win.isVisible(),
-              chromeLoaded: true,
-              panel: panel ? panel.name : null,
-              drm: drm.state,
-              width: win.getBounds().width,
-              height: win.getBounds().height,
-            })
-          );
-        } catch (error) {
-          log('ERROR', `Marqueur de test impossible : ${error.message}`);
-        }
-        setTimeout(() => app.exit(0), 1200);
-      }, 1200);
-    }
+    send('app:config', configPayload());
+    sendPlayer();
+    sendWindowState();
   });
 
   win.webContents.on('before-input-event', (event, input) => {
@@ -356,707 +879,232 @@ function createWindow() {
       return;
     }
     if (input.key === 'F11') {
-      toggleFullscreen();
+      setFullscreen(!win.isFullScreen());
       event.preventDefault();
-    }
-    if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
-      site?.webContents.reload();
+    } else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
+      win.webContents.reload();
       event.preventDefault();
-    }
-    if (input.key === 'F12') {
+    } else if (input.key === 'F12') {
       toggleDevTools();
       event.preventDefault();
     }
   });
 
   win.on('resize', () => {
-    layout();
-    sendState();
+    sendWindowState();
     scheduleSaveWindowState();
   });
   win.on('move', () => scheduleSaveWindowState());
   win.on('maximize', () => {
-    saveWindowState();
-    sendState();
-    layout();
+    sendWindowState();
+    scheduleSaveWindowState();
   });
   win.on('unmaximize', () => {
-    saveWindowState();
-    sendState();
-    layout();
+    sendWindowState();
+    scheduleSaveWindowState();
   });
-  win.on('enter-full-screen', () => {
-    layout();
-    sendState();
-  });
-  win.on('leave-full-screen', () => {
-    layout();
-    sendState();
-  });
+  win.on('enter-full-screen', () => sendWindowState());
+  win.on('leave-full-screen', () => sendWindowState());
   win.on('close', () => saveWindowState());
   win.on('closed', () => {
     win = null;
+    if (!quitting) {
+      app.quit();
+    }
   });
+
+  if (settings.alwaysOnTop) {
+    win.setAlwaysOnTop(true);
+  }
 
   win.setMenuBarVisibility(false);
-  win.setTitle(APP_NAME);
 }
 
-function createSession() {
-  ses = session.fromPartition(PARTITION, { cache: true });
-  ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
-  ses.setSpellCheckerEnabled(false);
-}
-
-function createSite() {
-  if (site) {
-    return;
-  }
-
-  site = new WebContentsView({
-    webPreferences: {
-      session: ses,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-      backgroundThrottling: false,
-    },
-  });
-
-  win.contentView.addChildView(site);
-  siteAttached = true;
-
-  const wc = site.webContents;
-  const chromeVersion = process.versions.chrome || '142.0.0.0';
-  wc.setUserAgent(
-    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`
-  );
-
-  configureSite(wc);
-  layout();
-
-  wc.loadURL(lastUrl || HOME_URL).catch((error) => {
-    log('WARN', `Chargement impossible : ${error.message}`);
-  });
-}
-
-function configureSite(wc) {
-  wc.setWindowOpenHandler(({ url }) => {
-    if (isInternalUrl(url)) {
-      wc.loadURL(url);
-    } else {
-      openExternal(url);
-    }
-    return { action: 'deny' };
-  });
-
-  wc.on('will-navigate', (event, url) => {
-    if (!/^https?:/i.test(url)) {
-      event.preventDefault();
-      openExternal(url);
-      return;
-    }
-    if (!isInternalUrl(url)) {
-      event.preventDefault();
-      openExternal(url);
-    }
-  });
-
-  wc.on('did-start-loading', () => {
-    uiState.loading = true;
-    sendState();
-  });
-
-  wc.on('did-stop-loading', () => {
-    uiState.loading = false;
-    lastUrl = wc.getURL() || lastUrl;
-    settings.lastUrl = lastUrl;
-    saveSettings();
-    sendState();
-    setTimeout(() => {
-      checkDrm().catch(() => {});
-    }, 800);
-  });
-
-  wc.on('did-navigate', (_event, url) => {
-    lastUrl = url;
-    uiState.title = wc.getTitle() || uiState.title;
-    sendState();
-  });
-
-  wc.on('did-navigate-in-page', (_event, url) => {
-    lastUrl = url;
-    sendState();
-  });
-
-  wc.on('page-title-updated', (_event, title) => {
-    uiState.title = title || '';
-    sendState();
-  });
-
-  wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || errorCode === -3) {
-      return;
-    }
-    log('WARN', `Échec de chargement ${errorCode} ${errorDescription} (${validatedURL})`);
-    showPanel('error', {
-      title: 'Impossible de charger Prime Video',
-      message: `${errorDescription} (${errorCode})`,
-      detail: validatedURL,
-    });
-  });
-
-  wc.on('render-process-gone', (_event, details) => {
-    log('ERROR', `Processus de rendu arrêté : ${details.reason}`);
-    showPanel('error', {
-      title: 'Le lecteur intégré s’est arrêté',
-      message: `Raison : ${details.reason}`,
-      detail: 'Utilisez Réessayer pour recharger la page.',
-    });
-  });
-
-  wc.on('enter-html-full-screen', () => {
-    htmlFullscreen = true;
-    setFullscreen(true);
-    layout();
-    sendState();
-  });
-
-  wc.on('leave-html-full-screen', () => {
-    htmlFullscreen = false;
-    setFullscreen(false);
-    layout();
-    sendState();
-  });
-
-  wc.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') {
-      return;
-    }
-
-    if (input.key === 'F11') {
-      toggleFullscreen();
-      event.preventDefault();
-    } else if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {
-      toggleDevTools();
-      event.preventDefault();
-    } else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
-      wc.reload();
-      event.preventDefault();
-    } else if (input.alt && input.key === 'ArrowLeft') {
-      go('back');
-      event.preventDefault();
-    } else if (input.alt && input.key === 'ArrowRight') {
-      go('forward');
-      event.preventDefault();
-    } else if (input.key === 'Escape' && !htmlFullscreen && win?.isFullScreen()) {
-      setFullscreen(false);
-      event.preventDefault();
-    }
-  });
-
-  wc.on('context-menu', (_event, params) => {
-    const menu = new Menu();
-    if (params.isEditable) {
-      menu.append(new MenuItem({ role: 'undo', label: 'Annuler' }));
-      menu.append(new MenuItem({ role: 'redo', label: 'Rétablir' }));
-      menu.append(new MenuItem({ type: 'separator' }));
-      menu.append(new MenuItem({ role: 'cut', label: 'Couper' }));
-      menu.append(new MenuItem({ role: 'copy', label: 'Copier' }));
-      menu.append(new MenuItem({ role: 'paste', label: 'Coller' }));
-      menu.append(new MenuItem({ role: 'selectAll', label: 'Tout sélectionner' }));
-    } else if (params.selectionText) {
-      menu.append(new MenuItem({ role: 'copy', label: 'Copier' }));
-    }
-
-    if (menu.items.length > 0) {
-      menu.append(new MenuItem({ type: 'separator' }));
-    }
-
-    menu.append(new MenuItem({ label: 'Reculer', click: () => go('back') }));
-    menu.append(new MenuItem({ label: 'Avancer', click: () => go('forward') }));
-    menu.append(new MenuItem({ label: 'Recharger', click: () => wc.reload() }));
-    menu.append(new MenuItem({ type: 'separator' }));
-    menu.append(new MenuItem({ label: 'Outils de développement', click: () => toggleDevTools() }));
-    menu.popup({ window: win });
-  });
-}
-
-function go(action) {
-  if (!site) {
-    return;
-  }
-
-  const wc = site.webContents;
-  const history = wc.navigationHistory;
-
-  switch (action) {
-    case 'back':
-      if (history ? history.canGoBack() : wc.canGoBack()) {
-        history ? history.goBack() : wc.goBack();
-      }
-      break;
-    case 'forward':
-      if (history ? history.canGoForward() : wc.canGoForward()) {
-        history ? history.goForward() : wc.goForward();
-      }
-      break;
-    case 'reload':
-      wc.reload();
-      break;
-    case 'stop':
-      wc.stop();
-      break;
-    case 'home':
-      wc.loadURL(HOME_URL);
-      break;
-    default:
-      break;
-  }
-}
-
-function isInternalUrl(value) {
-  try {
-    const { hostname, protocol } = new URL(value);
-    if (protocol !== 'https:' && protocol !== 'http:') {
-      return false;
-    }
-    return (
-      /(^|\.)primevideo\.com$/i.test(hostname) ||
-      /(^|\.)amazon\.[a-z.]+$/i.test(hostname) ||
-      /(^|\.)amazonvideo\.com$/i.test(hostname)
-    );
-  } catch {
-    return false;
-  }
-}
-
-function openExternal(url) {
-  if (!/^https?:/i.test(url) && !/^mailto:/i.test(url)) {
-    return;
-  }
-
-  shell.openExternal(url).catch((error) => log('WARN', `Ouverture externe impossible : ${error.message}`));
-}
-
-function toggleFullscreen() {
+function sendWindowState() {
   if (!win) {
     return;
   }
-
-  if (htmlFullscreen) {
-    site?.webContents.executeJavaScript('document.exitFullscreen().catch(() => {})').catch(() => {});
-    return;
-  }
-
-  setFullscreen(!win.isFullScreen());
+  send('window:state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
 }
 
 function setFullscreen(value) {
   if (!win) {
     return;
   }
-
   win.setFullScreen(value);
-  uiState.fullscreen = value;
-  layout();
-  sendState();
+  sendWindowState();
 }
 
 function toggleDevTools() {
-  if (!site) {
+  if (!win) {
     return;
   }
-
-  const wc = site.webContents;
-  if (wc.isDevToolsOpened()) {
-    wc.closeDevTools();
+  if (win.webContents.isDevToolsOpened()) {
+    win.webContents.closeDevTools();
   } else {
-    wc.openDevTools({ mode: 'detach' });
+    win.webContents.openDevTools({ mode: 'detach' });
   }
 }
 
-async function checkDrm() {
-  if (!site) {
-    drmProbe = null;
-    return drmProbe;
-  }
-
-  const script = `
-    (async () => {
-      const result = { widevine: false, playready: false, robustness: null, error: null, secureContext: window.isSecureContext };
-      const configs = [
-        [{
-          initDataTypes: ['cenc'],
-          audioCapabilities: [{ contentType: 'audio/mp4;codecs="mp4a.40.2"', robustness: 'SW_SECURE_CRYPTO' }],
-          videoCapabilities: [{ contentType: 'video/mp4;codecs="avc1.42E01E"', robustness: 'SW_SECURE_CRYPTO' }]
-        }],
-        [{
-          initDataTypes: ['cenc'],
-          audioCapabilities: [{ contentType: 'audio/mp4;codecs="mp4a.40.2"' }],
-          videoCapabilities: [{ contentType: 'video/mp4;codecs="avc1.42E01E"' }]
-        }]
-      ];
-      if (!navigator.requestMediaKeySystemAccess) {
-        result.error = 'EME indisponible';
-        return result;
-      }
-      for (const config of configs) {
-        try {
-          const access = await navigator.requestMediaKeySystemAccess('com.widevine.alpha', config);
-          const configuration = access.getConfiguration();
-          result.widevine = true;
-          result.robustness = configuration.videoCapabilities && configuration.videoCapabilities[0]
-            ? configuration.videoCapabilities[0].robustness || 'default'
-            : 'default';
-          break;
-        } catch (error) {
-          result.error = String(error && error.message ? error.message : error);
-        }
-      }
-      try {
-        await navigator.requestMediaKeySystemAccess('com.microsoft.playready', configs[1]);
-        result.playready = true;
-      } catch {}
-      return result;
-    })()
-  `;
-
+function openExternalUrl(url) {
+  const allowed = ['console.cloud.google.com', 'developers.google.com', 'music.youtube.com', 'lrclib.net', 'github.com'];
   try {
-    drmProbe = await site.webContents.executeJavaScript(script, true);
-    log('INFO', `Widevine: ${drmProbe?.widevine ? 'oui' : 'non'} (${drmProbe?.robustness || 'n/a'})`);
-  } catch (error) {
-    drmProbe = { widevine: false, playready: false, error: String(error.message || error) };
-    log('WARN', `Sonde DRM impossible : ${error.message}`);
+    const parsed = new URL(String(url));
+    if (parsed.protocol !== 'https:' || !allowed.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
+      return { ok: false, message: 'Lien non autorisé.' };
+    }
+  } catch {
+    return { ok: false, message: 'Lien invalide.' };
   }
 
-  sendStatus();
-  return drmProbe;
+  shell.openExternal(String(url)).catch(() => {});
+  return { ok: true };
 }
 
-function cdmDetails() {
-  const details = {
-    dir: path.join(dataDir, 'WidevineCdm'),
-    dirExists: false,
-    versions: [],
-    marker: null,
-    status: null,
-    version: null,
-  };
-
+function createTray() {
   try {
-    details.dirExists = fs.existsSync(details.dir);
-    if (details.dirExists) {
-      details.versions = fs.readdirSync(details.dir).filter((name) => /^\d/.test(name));
-    }
-  } catch (error) {
-    details.error = String(error && error.message ? error.message : error);
-  }
-
-  try {
-    const markerPath = path.join(dataDir, 'latest-component-updated-widevine-cdm');
-    if (fs.existsSync(markerPath)) {
-      details.marker = fs.readFileSync(markerPath, 'utf8').trim();
-    }
-  } catch {}
-
-  try {
-    if (components && typeof components.status === 'function') {
-      const all = components.status() || {};
-      const entry = all[components.WIDEVINE_CDM_ID] || Object.values(all).find((item) => item && typeof item === 'object') || null;
-      if (entry) {
-        details.status = entry.status || null;
-        details.version = entry.version || null;
-      }
-    }
-  } catch (error) {
-    details.error = String(error && error.message ? error.message : error);
-  }
-
-  return details;
-}
-
-async function probeComponentHost() {
-  const results = [];
-  for (const url of ['https://update.googleapis.com/service/update2', 'https://clients2.google.com/service/update2']) {
-    const started = Date.now();
-    try {
-      const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
-      results.push(`${new URL(url).hostname} : HTTP ${response.status} (${Date.now() - started} ms)`);
-    } catch (error) {
-      results.push(`${new URL(url).hostname} : injoignable (${error.name || error.message})`);
-    }
-  }
-  return results.join(' · ');
-}
-
-function restartApp() {
-  log('INFO', 'Redémarrage de l’application demandé');
-  app.relaunch();
-  app.exit(0);
-}
-
-function skipDrmInstall() {
-  drmSkipped = true;
-  if (drm.state !== 'ready') {
-    drm.state = 'skipped';
-  }
-  log('WARN', 'Installation Widevine ignorée');
-  sendStatus();
-  startSite();
-}
-
-function onWidevineReady(origin) {
-  drm.state = 'ready';
-  drm.message = '';
-  drm.status = cdmDetails();
-  log('INFO', `Widevine prêt (${origin}) : ${JSON.stringify(drm.status)}`);
-  sendStatus();
-
-  if (drmSkipped || site) {
-    send('ui:toast', 'Module Widevine installé. Rechargez la page pour lire les vidéos.');
-    return;
-  }
-
-  if (panel && panel.name === 'settings') {
-    send('ui:toast', 'Module Widevine installé.');
-    return;
-  }
-
-  if (panel && panel.name === 'drm') {
-    hidePanel();
-  }
-
-  if (!site) {
-    if (settings.firstRun) {
-      showPanel('welcome');
-    } else {
-      startSite();
-    }
-  }
-}
-
-async function preparePlayback() {
-  sendStatus();
-
-  if (smokeOut) {
-    // Test de démarrage : on simule un module prêt pour vérifier l’enchaînement
-    // des écrans sans dépendre du réseau ni du téléchargement Widevine.
-    settings.firstRun = true;
-    drm.state = 'ready';
-    sendStatus();
-    onWidevineReady('test');
-    return;
-  }
-
-  drm.state = 'installing';
-  drm.message = '';
-  sendStatus();
-  log('INFO', 'Installation Widevine : début');
-
-  const startedAt = Date.now();
-  let outcome;
-
-  try {
-    if (!components || typeof components.whenReady !== 'function') {
-      throw new Error('API components absente de ce runtime Electron.');
-    }
-
-    outcome = await Promise.race([
-      components.whenReady().then(
-        () => ({ ok: true }),
-        (error) => ({ ok: false, error })
-      ),
-      new Promise((resolve) => {
-        setTimeout(() => resolve({ timedOut: true }), WIDEVINE_INSTALL_TIMEOUT_MS);
-      }),
-    ]);
-  } catch (error) {
-    outcome = { ok: false, error };
-  }
-
-  if (outcome.timedOut) {
-    const host = await probeComponentHost();
-    drm.state = 'timeout';
-    drm.message = `Le module Widevine n’a pas répondu après ${Math.round(
-      WIDEVINE_INSTALL_TIMEOUT_MS / 1000
-    )} secondes.`;
-    log('ERROR', `Installation Widevine : délai dépassé après ${Date.now() - startedAt} ms. ${host}`);
-
-    if (!components || typeof components.whenReady !== 'function') {
-      return;
-    }
-
-    components.whenReady().then(
-      () => onWidevineReady('tardive'),
-      () => {}
+    tray = new Tray(path.join(__dirname, '..', '..', 'build', 'icon.ico'));
+    tray.setToolTip(APP_NAME);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Afficher YTM Desktop', click: showWindow },
+        { type: 'separator' },
+        { label: 'Lecture / pause', click: () => togglePlay() },
+        { label: 'Suivant', click: () => goNext() },
+        { label: 'Précédent', click: () => goPrev() },
+        { type: 'separator' },
+        {
+          label: 'Quitter',
+          click: () => {
+            quitting = true;
+            app.quit();
+          },
+        },
+      ])
     );
-
-    if (drmSkipped || site) {
-      sendStatus();
-      send('ui:toast', 'Module Widevine non installé : la lecture des vidéos reste indisponible.');
-      return;
-    }
-
-    showPanel('drm', { message: drm.message, host, reason: 'timeout' });
-    return;
-  }
-
-  if (!outcome.ok) {
-    const error = outcome.error;
-    const details =
-      error && Array.isArray(error.errors) && error.errors.length > 0
-        ? ` (${error.errors.map((item) => item.message || item.status || JSON.stringify(item)).join('; ')})`
-        : '';
-    drm.state = 'error';
-    drm.message = `${error && error.message ? error.message : error}${details}`;
-    log('ERROR', `Installation Widevine impossible : ${drm.message}`);
-
-    if (drmSkipped) {
-      sendStatus();
-      return;
-    }
-
-    const host = await probeComponentHost();
-    showPanel('drm', { message: drm.message, host, reason: 'error' });
-    return;
-  }
-
-  log('INFO', `Installation Widevine terminée en ${Date.now() - startedAt} ms`);
-  onWidevineReady('démarrage');
-}
-
-function startSite() {
-  panel = null;
-  send('ui:hide');
-
-  if (!site) {
-    createSite();
-  } else if (!siteAttached) {
-    hidePanel();
-  }
-
-  settings.firstRun = false;
-  saveSettings();
-
-  sendStatus();
-  sendState();
-}
-
-async function resetSession() {
-  try {
-    if (site) {
-      if (siteAttached) {
-        try {
-          win.contentView.removeChildView(site);
-        } catch {}
-        siteAttached = false;
-      }
-      site.webContents.close();
-      site = null;
-    }
-
-    await ses.clearStorageData();
-    await ses.clearCache();
-    settings.lastUrl = HOME_URL;
-    settings.firstRun = false;
-    lastUrl = HOME_URL;
-    saveSettings();
-    createSite();
-    hidePanel();
-    sendStatus();
-    return { ok: true };
+    tray.on('click', showWindow);
   } catch (error) {
-    log('ERROR', `Réinitialisation impossible : ${error.message}`);
-    return { ok: false, message: String(error.message || error) };
+    log('WARN', `Tray indisponible : ${error.message}`);
+  }
+}
+
+function registerMediaKeys() {
+  try {
+    globalShortcut.register('MediaPlayPause', () => togglePlay());
+    globalShortcut.register('MediaNextTrack', () => goNext());
+    globalShortcut.register('MediaPreviousTrack', () => goPrev());
+  } catch {
+    // Raccourcis média déjà pris par un autre logiciel.
+  }
+}
+
+function writeSmokeMarker(payload) {
+  if (!smokeOut) {
+    return;
+  }
+  try {
+    fs.writeFileSync(smokeOut, JSON.stringify(payload));
+  } catch (error) {
+    log('ERROR', `Marqueur de test impossible : ${error.message}`);
   }
 }
 
 function registerIpc() {
-  ipcMain.on('nav:go', (_event, action) => go(String(action)));
+  ipcMain.on('ui:ready', () => {
+    uiReady = true;
+    clearTimeout(smokeTimer);
+    if (smokeOut) {
+      // La fenêtre peut finir son premier rendu juste après l'IPC : on laisse
+      // un court délai pour que le test vérifie une fenêtre réellement visible.
+      setTimeout(() => {
+        writeSmokeMarker({
+          ok: true,
+          version: app.getVersion(),
+          visible: Boolean(win && win.isVisible()),
+          uiReady: true,
+          hasKey: Boolean(settings.apiKey),
+        });
+        setTimeout(() => app.exit(0), 800);
+      }, 1200);
+    }
+  });
+
+  ipcMain.on('ui:error', (_event, message) => {
+    log('ERROR', `Interface : ${String(message).slice(0, 500)}`);
+  });
+
   ipcMain.on('window:minimize', () => win?.minimize());
   ipcMain.on('window:toggle-maximize', () => {
     if (!win || win.isFullScreen()) {
       return;
     }
     win.isMaximized() ? win.unmaximize() : win.maximize();
-    sendState();
+    sendWindowState();
   });
   ipcMain.on('window:close', () => win?.close());
-  ipcMain.on('app:start', () => startSite());
-  ipcMain.on('app:continue-anyway', () => {
-    drmSkipped = true;
-    startSite();
-  });
-  ipcMain.on('app:skip-drm', () => skipDrmInstall());
-  ipcMain.on('app:restart', () => restartApp());
-  ipcMain.on('app:open-logs', () => {
-    shell.openPath(path.join(dataDir, 'logs')).catch(() => {});
-  });
-  ipcMain.on('app:retry', () => {
-    if (site) {
-      hidePanel();
-      site.webContents.reload();
-    } else {
-      startSite();
-    }
-  });
-  ipcMain.on('app:open-settings', () => showPanel('settings'));
-  ipcMain.on('ui:close-panel', () => {
-    if (site) {
-      hidePanel();
-      return;
-    }
-
-    if (drm.state === 'installing') {
-      showPanel('splash');
-      return;
-    }
-
-    if (drm.state === 'ready') {
-      if (settings.firstRun) {
-        showPanel('welcome');
-      } else {
-        startSite();
-      }
-      return;
-    }
-
-    if (drm.state === 'timeout' || drm.state === 'error') {
-      showPanel('drm', { message: drm.message, reason: drm.state });
-      return;
-    }
-
-    if (settings.firstRun) {
-      showPanel('welcome');
-    } else {
-      hidePanel();
+  ipcMain.on('app:devtools', () => toggleDevTools());
+  ipcMain.on('app:open-folder', () => shell.openPath(dataDir).catch(() => {}));
+  ipcMain.on('app:open-external', (_event, url) => openExternalUrl(url));
+  ipcMain.on('app:login', () => {
+    if (player && !player.isDestroyed()) {
+      player.show();
+      player.focus();
     }
   });
   ipcMain.on('app:set-topmost', (_event, value) => {
     settings.alwaysOnTop = Boolean(value);
     saveSettings();
     win?.setAlwaysOnTop(settings.alwaysOnTop);
-    sendState();
   });
-  ipcMain.on('app:copy', (_event, text) => {
-    clipboard.writeText(String(text ?? ''));
-  });
-  ipcMain.on('app:open-folder', () => {
-    shell.openPath(dataDir).catch(() => {});
-  });
-  ipcMain.on('app:open-external', (_event, url) => openExternal(String(url ?? '')));
-  ipcMain.on('app:devtools', () => toggleDevTools());
-  ipcMain.on('app:quit', () => app.quit());
 
-  ipcMain.handle('app:config', () => statusPayload());
-  ipcMain.handle('app:check-drm', async () => ({
-    probe: await checkDrm(),
-    status: statusPayload(),
-  }));
-  ipcMain.handle('app:reset-session', () => resetSession());
+  ipcMain.handle('app:config', () => configPayload());
+  ipcMain.handle('app:set-accent', (_event, accent) => {
+    const allowed = ['violet', 'cyan', 'emerald', 'rose', 'amber'];
+    settings.accent = allowed.includes(accent) ? accent : 'violet';
+    saveSettings();
+    return { ok: true, accent: settings.accent };
+  });
+  ipcMain.handle('app:set-key', async (_event, key) => {
+    const value = String(key || '').trim();
+    settings.apiKey = value;
+    popularCache = { at: 0, items: [] };
+    saveSettings();
+
+    if (!value) {
+      return { ok: true, hasKey: false };
+    }
+
+    try {
+      await fetchJson(
+        apiUrl('videos', { part: 'snippet', chart: 'mostPopular', videoCategoryId: '10', maxResults: '1' })
+      );
+      return { ok: true, hasKey: true };
+    } catch (error) {
+      return { ok: false, hasKey: true, message: apiError(error).message };
+    }
+  });
+
+  ipcMain.handle('music:search', (_event, query) => searchMusic(query));
+  ipcMain.handle('music:popular', () => popularMusic());
+  ipcMain.handle('lyrics:get', (_event, track) => getLyrics(track));
+
+  ipcMain.handle('player:play', (_event, track, list) => playTrack(track, list));
+  ipcMain.handle('player:toggle', () => togglePlay());
+  ipcMain.handle('player:next', () => goNext());
+  ipcMain.handle('player:prev', () => goPrev());
+  ipcMain.handle('player:seek', (_event, seconds) => seekTo(seconds));
+  ipcMain.handle('player:volume', (_event, value) => setVolume(value));
+  ipcMain.handle('player:mute', () => toggleMute());
+  ipcMain.handle('player:shuffle', () => toggleShuffle());
+  ipcMain.handle('player:repeat', () => cycleRepeat());
+
+  ipcMain.handle('library:toggle-favorite', (_event, track) => toggleFavorite(track));
+  ipcMain.handle('library:clear-history', () => {
+    library.history = [];
+    saveLibrary();
+    sendLibrary();
+    return { ok: true };
+  });
 }
 
 app.setName(APP_NAME);
@@ -1067,46 +1115,54 @@ if (process.platform === 'win32') {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (win) {
-      if (win.isMinimized()) {
-        win.restore();
-      }
-      win.show();
-      win.focus();
-    }
-  });
+  app.on('second-instance', showWindow);
 
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
+    Menu.setApplicationMenu(null);
+
     dataDir = app.getPath('userData');
     settingsPath = path.join(dataDir, 'settings.json');
+    libraryPath = path.join(dataDir, 'library.json');
     windowStatePath = path.join(dataDir, 'window-state.json');
 
     settings = { ...settings, ...readJson(settingsPath, {}) };
+    library = { ...library, ...readJson(libraryPath, {}) };
     windowState = { ...windowState, ...readJson(windowStatePath, {}) };
-    lastUrl = settings.lastUrl || HOME_URL;
+    normalizeLibrary();
 
-    log('INFO', `Démarrage version ${app.getVersion()} · données ${dataDir}`);
-    log('INFO', `CDM initial : ${JSON.stringify(cdmDetails())}`);
+    ses = session.fromPartition(PARTITION, { cache: true });
+    ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    ses.setPermissionCheckHandler(() => false);
 
-    Menu.setApplicationMenu(null);
-    createSession();
-    createWindow();
+    log('INFO', `Démarrage ${app.getVersion()} · clé API : ${settings.apiKey ? 'oui' : 'non'}`);
+
     registerIpc();
-    if (settings.alwaysOnTop) {
-      win.setAlwaysOnTop(true);
-    }
+    createWindow();
+    createTray();
+    registerMediaKeys();
 
-    preparePlayback();
+    if (!smokeOut) {
+      createPlayer();
+      pollTimer = setInterval(pollPlayer, 700);
+    } else {
+      smokeTimer = setTimeout(() => {
+        writeSmokeMarker({ ok: false, reason: 'ui-timeout' });
+        app.exit(1);
+      }, SMOKE_TIMEOUT);
+    }
   });
 
   app.on('before-quit', () => {
+    quitting = true;
     clearTimeout(saveTimer);
+    clearInterval(pollTimer);
+    clearTimeout(smokeTimer);
+    clearTimeout(volumeSaveTimer);
+    saveSettings();
+    globalShortcut.unregisterAll();
     saveWindowState();
   });
 
-  app.on('window-all-closed', () => {
-    app.quit();
-  });
+  app.on('window-all-closed', () => app.quit());
 }

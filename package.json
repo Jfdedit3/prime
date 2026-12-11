@@ -1,8 +1,8 @@
 {
-  "name": "prime-video-desktop",
-  "productName": "Prime Video Desktop",
-  "version": "2.0.1",
-  "description": "Client de bureau non officiel pour Amazon Prime Video, avec lecteur intégré.",
+  "name": "ytm-studio",
+  "productName": "YTM Desktop",
+  "version": "3.0.0",
+  "description": "Client YouTube Music non officiel pour Windows, avec une interface moderne et des paroles synchronisées.",
   "main": "src/main/main.js",
   "private": true,
   "author": "Projet communautaire non officiel",

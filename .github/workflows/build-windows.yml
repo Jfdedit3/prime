@@ -33,7 +33,7 @@ jobs:
       - name: Verify checksum
         shell: pwsh
         run: |
-          $zip = Get-ChildItem dist/PrimeVideoDesktop-*-win32-x64.zip | Select-Object -First 1
+          $zip = Get-ChildItem dist/YTMDesktop-*-win32-x64.zip | Select-Object -First 1
           if (-not $zip) { throw 'Archive ZIP absente.' }
           $expected = (Get-Content "$($zip.FullName).sha256") -split '\s+' | Select-Object -First 1
           $actual = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -44,19 +44,19 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $exe = 'dist/win-unpacked/Prime Video Desktop.exe'
+          $exe = 'dist/win-unpacked/YTM Desktop.exe'
           $info = (Get-Item $exe).VersionInfo
           if ($info.ProductVersion -notlike "$version*") { throw "Version produit inattendue : $($info.ProductVersion) (attendu $version)" }
-          if ($info.ProductName -ne 'Prime Video Desktop') { throw "Nom produit inattendu : $($info.ProductName)" }
-          if ($info.OriginalFilename -ne 'Prime Video Desktop.exe') { throw "Nom de fichier inattendu : $($info.OriginalFilename)" }
+          if ($info.ProductName -ne 'YTM Desktop') { throw "Nom produit inattendu : $($info.ProductName)" }
+          if ($info.OriginalFilename -ne 'YTM Desktop.exe') { throw "Nom de fichier inattendu : $($info.OriginalFilename)" }
           Write-Host "Ressources PE valides : $($info.ProductName) $($info.ProductVersion)"
 
       - name: Smoke test on Windows
         shell: pwsh
         run: |
-          $marker = Join-Path $env:RUNNER_TEMP 'prime-smoke.json'
+          $marker = Join-Path $env:RUNNER_TEMP 'ytm-smoke.json'
           Remove-Item $marker -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'dist/win-unpacked/Prime Video Desktop.exe').Path
+          $exe = (Resolve-Path 'dist/win-unpacked/YTM Desktop.exe').Path
           $process = Start-Process -FilePath $exe -ArgumentList "--smoke-out=$marker" -PassThru
           $deadline = (Get-Date).AddSeconds(90)
           while ((Get-Date) -lt $deadline -and -not (Test-Path $marker)) {
@@ -65,17 +65,15 @@ jobs:
           }
           $process.WaitForExit(20000) | Out-Null
           if (-not (Test-Path $marker)) {
-            $log = Join-Path $env:APPDATA 'Prime Video Desktop\logs\desktop.log'
+            $log = Join-Path $env:APPDATA 'YTM Desktop\logs\desktop.log'
             Get-Content $log -ErrorAction SilentlyContinue
             throw "L'application n'a pas démarré (marqueur absent)."
           }
           $result = Get-Content $marker -Raw | ConvertFrom-Json
           Write-Host "Marqueur : $($result | ConvertTo-Json -Compress)"
-          if (-not $result.ok -or -not $result.visible -or -not $result.chromeLoaded) {
+          if (-not $result.ok -or -not $result.visible -or -not $result.uiReady) {
             throw 'Test de démarrage échoué.'
           }
-          if ($result.panel -ne 'welcome') { throw "Écran final inattendu : $($result.panel) (attendu welcome)." }
-          if ($result.drm -ne 'ready') { throw "État DRM inattendu : $($result.drm)." }
           if (-not $process.HasExited) {
             $process.Kill()
             throw "L'application ne s'est pas arrêtée après le test."
@@ -86,10 +84,10 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PrimeVideoDesktop-win-x64
+          name: YTMDesktop-win-x64
           path: |
-            dist/PrimeVideoDesktop-*-win32-x64.zip
-            dist/PrimeVideoDesktop-*-win32-x64.zip.sha256
+            dist/YTMDesktop-*-win32-x64.zip
+            dist/YTMDesktop-*-win32-x64.zip.sha256
           retention-days: 30
 
       - name: Attach to release
@@ -97,6 +95,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/PrimeVideoDesktop-*-win32-x64.zip
-            dist/PrimeVideoDesktop-*-win32-x64.zip.sha256
+            dist/YTMDesktop-*-win32-x64.zip
+            dist/YTMDesktop-*-win32-x64.zip.sha256
           generate_release_notes: true

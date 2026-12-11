@@ -24,9 +24,10 @@ const ARCH = 'win32-x64';
 const CACHE_DIR = path.join(root, '.cache');
 const DIST_DIR = path.join(root, 'dist');
 const UNPACKED = path.join(DIST_DIR, 'win-unpacked');
-const APP_NAME = pkg.productName || 'Prime Video Desktop';
+const APP_NAME = pkg.productName || 'YTM Desktop';
 const APP_EXE = `${APP_NAME}.exe`;
-const ZIP_NAME = `PrimeVideoDesktop-${pkg.version}-${ARCH}.zip`;
+const ARCHIVE_SLUG = APP_NAME.replace(/[^A-Za-z0-9]+/g, '') || 'YTMDesktop';
+const ZIP_NAME = `${ARCHIVE_SLUG}-${pkg.version}-${ARCH}.zip`;
 const SKIP_ZIP = process.argv.includes('--no-zip');
 
 const runtimeZip = path.join(CACHE_DIR, `electron-v${ECS_VERSION}-${ARCH}.zip`);
@@ -166,7 +167,7 @@ function patchExecutable() {
       ProductName: APP_NAME,
       FileDescription: APP_NAME,
       CompanyName: pkg.author || 'Projet communautaire non officiel',
-      LegalCopyright: 'Projet non officiel, sans affiliation avec Amazon.com, Inc.',
+      LegalCopyright: 'Projet non officiel, sans affiliation avec Google ou YouTube.',
       OriginalFilename: APP_EXE,
       InternalName: APP_NAME,
       ProductVersion: pkg.version,
@@ -253,7 +254,7 @@ async function createArchive() {
     archive.on('warning', (error) => console.warn(`[build] avertissement : ${error.message}`));
 
     archive.pipe(output);
-    archive.directory(UNPACKED, 'Prime Video Desktop');
+    archive.directory(UNPACKED, APP_NAME);
     archive.finalize();
   });
 
