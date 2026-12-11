@@ -1,4 +1,31 @@
-# Prime Video Desktop — client non officiel pour Windows
+# Prime Video Desktop — catalogue et lecteur Windows
+
+L’application ouvre désormais un catalogue de films et séries inspiré de l’architecture de CinePulse ([vidsrc-wrapper](https://github.com/madireis/vidsrc-wrapper)). L'interface a été réécrite en HTML/CSS/JavaScript sans dépendance de rendu supplémentaire, afin de conserver le packaging Electron existant.
+
+## Démarrage
+
+1. Lancez l’exécutable Windows.
+2. Cliquez sur **Paramètres** et renseignez votre [API Read Access Token TMDB](https://developer.themoviedb.org/docs/authentication-application). Le jeton est vérifié puis chiffré localement via Electron safeStorage lorsque disponible. Sans jeton, le lecteur reste accessible.
+3. Parcourez les films, séries et tendances, recherchez un titre, affichez les offres françaises (données JustWatch via TMDB), les saisons et épisodes, et ajoutez des favoris.
+4. Le lecteur accepte les fichiers locaux, les URL HTTPS directes de médias que vous êtes autorisé à lire et les sous-titres WebVTT. Il mémorise la position par fichier ou URL et épisode. Il ne résout pas automatiquement les liens vers des films commerciaux.
+5. Le film libre **Big Buck Bunny** est disponible en démonstration (© 2008 Blender Foundation / www.bigbuckbunny.org, CC BY 3.0).
+6. Le bouton **Prime Video officiel** ouvre l’ancien client Electron avec son propre stockage de session et Widevine. Un abonnement valide et une signature VMP peuvent être nécessaires.
+
+Le catalogue TMDB et les données de disponibilité ne fournissent pas de flux de lecture. Aucun contournement de DRM. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Projet indépendant, sans affiliation avec Amazon.
+
+## Compilation
+
+```bash
+npm ci
+npm run build:win
+```
+
+Le workflow Windows vérifie la syntaxe JavaScript, l’intégrité du ZIP et le démarrage du nouveau catalogue. Les fichiers vidéo, le jeton et l’historique ne sont pas inclus dans le ZIP.
+
+---
+
+## Documentation de l’ancien client officiel
+
 
 ![Icône de l'application](docs/icon.png)
 

@@ -27,6 +27,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check JavaScript syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem src -Recurse -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Syntaxe invalide : $($_.FullName)" }
+          }
+
       - name: Build Windows package
         run: npm run build:win
 
@@ -74,8 +82,7 @@ jobs:
           if (-not $result.ok -or -not $result.visible -or -not $result.chromeLoaded) {
             throw 'Test de démarrage échoué.'
           }
-          if ($result.panel -ne 'welcome') { throw "Écran final inattendu : $($result.panel) (attendu welcome)." }
-          if ($result.drm -ne 'ready') { throw "État DRM inattendu : $($result.drm)." }
+          if ($result.panel -ne 'catalog') { throw "Écran final inattendu : $($result.panel) (attendu catalog)." }
           if (-not $process.HasExited) {
             $process.Kill()
             throw "L'application ne s'est pas arrêtée après le test."

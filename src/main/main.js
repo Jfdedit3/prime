@@ -6,6 +6,7 @@
 // au premier démarrage via l'API `components`.
 
 const path = require('node:path');
+const { openCatalog } = require('./catalog');
 const fs = require('node:fs');
 const {
   app,
@@ -32,6 +33,7 @@ const WIDEVINE_INSTALL_TIMEOUT_MS = 90_000;
 const PARTITION = 'persist:prime';
 
 let win = null;
+let catalogWindow = null;
 let site = null;
 let ses = null;
 let panel = null;
@@ -395,6 +397,11 @@ function createWindow() {
   });
   win.on('close', () => saveWindowState());
   win.on('closed', () => {
+    if (site && !site.webContents.isDestroyed()) site.webContents.close();
+    site = null;
+    siteAttached = false;
+    htmlFullscreen = false;
+    drmSkipped = false;
     win = null;
   });
 
@@ -1068,12 +1075,13 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (win) {
-      if (win.isMinimized()) {
-        win.restore();
+    const active = catalogWindow && !catalogWindow.isDestroyed() ? catalogWindow : win;
+    if (active) {
+      if (active.isMinimized()) {
+        active.restore();
       }
-      win.show();
-      win.focus();
+      active.show();
+      active.focus();
     }
   });
 
@@ -1092,13 +1100,14 @@ if (!app.requestSingleInstanceLock()) {
 
     Menu.setApplicationMenu(null);
     createSession();
-    createWindow();
     registerIpc();
-    if (settings.alwaysOnTop) {
-      win.setAlwaysOnTop(true);
-    }
-
-    preparePlayback();
+    const openPrime = () => {
+      if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+      createWindow();
+      if (settings.alwaysOnTop) win.setAlwaysOnTop(true);
+      preparePlayback();
+    };
+    catalogWindow = openCatalog({ openPrime, smokeOut });
   });
 
   app.on('before-quit', () => {
