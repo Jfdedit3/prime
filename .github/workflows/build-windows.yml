@@ -43,9 +43,10 @@ jobs:
       - name: Check version resources
         shell: pwsh
         run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $exe = 'dist/win-unpacked/Prime Video Desktop.exe'
           $info = (Get-Item $exe).VersionInfo
-          if ($info.ProductVersion -notlike '2.0.0*') { throw "Version produit inattendue : $($info.ProductVersion)" }
+          if ($info.ProductVersion -notlike "$version*") { throw "Version produit inattendue : $($info.ProductVersion) (attendu $version)" }
           if ($info.ProductName -ne 'Prime Video Desktop') { throw "Nom produit inattendu : $($info.ProductName)" }
           if ($info.OriginalFilename -ne 'Prime Video Desktop.exe') { throw "Nom de fichier inattendu : $($info.OriginalFilename)" }
           Write-Host "Ressources PE valides : $($info.ProductName) $($info.ProductVersion)"
@@ -73,6 +74,8 @@ jobs:
           if (-not $result.ok -or -not $result.visible -or -not $result.chromeLoaded) {
             throw 'Test de démarrage échoué.'
           }
+          if ($result.panel -ne 'welcome') { throw "Écran final inattendu : $($result.panel) (attendu welcome)." }
+          if ($result.drm -ne 'ready') { throw "État DRM inattendu : $($result.drm)." }
           if (-not $process.HasExited) {
             $process.Kill()
             throw "L'application ne s'est pas arrêtée après le test."

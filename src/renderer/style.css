@@ -588,6 +588,10 @@ a:focus-visible {
   word-break: break-all;
 }
 
+.multiline {
+  white-space: pre-line;
+}
+
 .mono {
   margin: 0;
   font-family: "Cascadia Mono", Consolas, monospace;

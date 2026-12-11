@@ -1,7 +1,7 @@
 {
   "name": "prime-video-desktop",
   "productName": "Prime Video Desktop",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Client de bureau non officiel pour Amazon Prime Video, avec lecteur intégré.",
   "main": "src/main/main.js",
   "private": true,

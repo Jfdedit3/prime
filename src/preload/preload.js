@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('api', {
   closeWindow: () => ipcRenderer.send('window:close'),
   start: () => ipcRenderer.send('app:start'),
   continueAnyway: () => ipcRenderer.send('app:continue-anyway'),
+  skipDrm: () => ipcRenderer.send('app:skip-drm'),
+  restart: () => ipcRenderer.send('app:restart'),
+  openLogs: () => ipcRenderer.send('app:open-logs'),
   retry: () => ipcRenderer.send('app:retry'),
   openSettings: () => ipcRenderer.send('app:open-settings'),
   closePanel: () => ipcRenderer.send('ui:close-panel'),
@@ -25,4 +28,5 @@ contextBridge.exposeInMainWorld('api', {
   onStatus: (callback) => ipcRenderer.on('app:status', (_event, value) => callback(value)),
   onPanel: (callback) => ipcRenderer.on('ui:panel', (_event, value) => callback(value)),
   onHide: (callback) => ipcRenderer.on('ui:hide', () => callback()),
+  onToast: (callback) => ipcRenderer.on('ui:toast', (_event, value) => callback(value)),
 });

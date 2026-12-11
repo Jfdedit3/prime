@@ -27,6 +27,7 @@ const APP_ID = 'io.github.jfdedit3.primevideo';
 const HOME_URL = 'https://www.primevideo.com/';
 const CHROME_HEIGHT = 46;
 const EVS_URL = 'https://github.com/castlabs/electron-releases/wiki/EVS';
+const WIDEVINE_INSTALL_TIMEOUT_MS = 90_000;
 
 const PARTITION = 'persist:prime';
 
@@ -37,6 +38,7 @@ let panel = null;
 let siteAttached = false;
 let saveTimer = null;
 let drmProbe = null;
+let drmSkipped = false;
 let htmlFullscreen = false;
 
 let settings = {
@@ -178,6 +180,10 @@ function statusPayload() {
     exeDir: path.dirname(app.getPath('exe')),
     drm,
     probe: drmProbe,
+    diagnostics: {
+      cdm: cdmDetails(),
+      logPath: path.join(dataDir, 'logs', 'desktop.log'),
+    },
     settings: { alwaysOnTop: settings.alwaysOnTop },
     urls: { evs: EVS_URL, home: HOME_URL },
   };
@@ -302,6 +308,7 @@ function createWindow() {
     },
   });
 
+  panel = { name: 'splash', extra: {} };
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   win.once('ready-to-show', () => {
@@ -330,6 +337,8 @@ function createWindow() {
               title: win.getTitle(),
               visible: win.isVisible(),
               chromeLoaded: true,
+              panel: panel ? panel.name : null,
+              drm: drm.state,
               width: win.getBounds().width,
               height: win.getBounds().height,
             })
@@ -727,38 +736,196 @@ async function checkDrm() {
   return drmProbe;
 }
 
+function cdmDetails() {
+  const details = {
+    dir: path.join(dataDir, 'WidevineCdm'),
+    dirExists: false,
+    versions: [],
+    marker: null,
+    status: null,
+    version: null,
+  };
+
+  try {
+    details.dirExists = fs.existsSync(details.dir);
+    if (details.dirExists) {
+      details.versions = fs.readdirSync(details.dir).filter((name) => /^\d/.test(name));
+    }
+  } catch (error) {
+    details.error = String(error && error.message ? error.message : error);
+  }
+
+  try {
+    const markerPath = path.join(dataDir, 'latest-component-updated-widevine-cdm');
+    if (fs.existsSync(markerPath)) {
+      details.marker = fs.readFileSync(markerPath, 'utf8').trim();
+    }
+  } catch {}
+
+  try {
+    if (components && typeof components.status === 'function') {
+      const all = components.status() || {};
+      const entry = all[components.WIDEVINE_CDM_ID] || Object.values(all).find((item) => item && typeof item === 'object') || null;
+      if (entry) {
+        details.status = entry.status || null;
+        details.version = entry.version || null;
+      }
+    }
+  } catch (error) {
+    details.error = String(error && error.message ? error.message : error);
+  }
+
+  return details;
+}
+
+async function probeComponentHost() {
+  const results = [];
+  for (const url of ['https://update.googleapis.com/service/update2', 'https://clients2.google.com/service/update2']) {
+    const started = Date.now();
+    try {
+      const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+      results.push(`${new URL(url).hostname} : HTTP ${response.status} (${Date.now() - started} ms)`);
+    } catch (error) {
+      results.push(`${new URL(url).hostname} : injoignable (${error.name || error.message})`);
+    }
+  }
+  return results.join(' · ');
+}
+
+function restartApp() {
+  log('INFO', 'Redémarrage de l’application demandé');
+  app.relaunch();
+  app.exit(0);
+}
+
+function skipDrmInstall() {
+  drmSkipped = true;
+  if (drm.state !== 'ready') {
+    drm.state = 'skipped';
+  }
+  log('WARN', 'Installation Widevine ignorée');
+  sendStatus();
+  startSite();
+}
+
+function onWidevineReady(origin) {
+  drm.state = 'ready';
+  drm.message = '';
+  drm.status = cdmDetails();
+  log('INFO', `Widevine prêt (${origin}) : ${JSON.stringify(drm.status)}`);
+  sendStatus();
+
+  if (drmSkipped || site) {
+    send('ui:toast', 'Module Widevine installé. Rechargez la page pour lire les vidéos.');
+    return;
+  }
+
+  if (panel && panel.name === 'settings') {
+    send('ui:toast', 'Module Widevine installé.');
+    return;
+  }
+
+  if (panel && panel.name === 'drm') {
+    hidePanel();
+  }
+
+  if (!site) {
+    if (settings.firstRun) {
+      showPanel('welcome');
+    } else {
+      startSite();
+    }
+  }
+}
+
 async function preparePlayback() {
   sendStatus();
 
   if (smokeOut) {
+    // Test de démarrage : on simule un module prêt pour vérifier l’enchaînement
+    // des écrans sans dépendre du réseau ni du téléchargement Widevine.
+    settings.firstRun = true;
+    drm.state = 'ready';
+    sendStatus();
+    onWidevineReady('test');
     return;
   }
+
+  drm.state = 'installing';
+  drm.message = '';
+  sendStatus();
+  log('INFO', 'Installation Widevine : début');
+
+  const startedAt = Date.now();
+  let outcome;
 
   try {
-    drm.state = 'installing';
-    sendStatus();
-    await components.whenReady();
-    drm.state = 'ready';
-    drm.status = typeof components.status === 'function' ? components.status() : null;
-    log('INFO', 'Module Widevine prêt');
+    if (!components || typeof components.whenReady !== 'function') {
+      throw new Error('API components absente de ce runtime Electron.');
+    }
+
+    outcome = await Promise.race([
+      components.whenReady().then(
+        () => ({ ok: true }),
+        (error) => ({ ok: false, error })
+      ),
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ timedOut: true }), WIDEVINE_INSTALL_TIMEOUT_MS);
+      }),
+    ]);
   } catch (error) {
-    drm.state = 'error';
-    drm.message = String(error && error.message ? error.message : error);
-    log('ERROR', `Installation Widevine impossible : ${drm.message}`);
+    outcome = { ok: false, error };
   }
 
-  sendStatus();
+  if (outcome.timedOut) {
+    const host = await probeComponentHost();
+    drm.state = 'timeout';
+    drm.message = `Le module Widevine n’a pas répondu après ${Math.round(
+      WIDEVINE_INSTALL_TIMEOUT_MS / 1000
+    )} secondes.`;
+    log('ERROR', `Installation Widevine : délai dépassé après ${Date.now() - startedAt} ms. ${host}`);
 
-  if (drm.state === 'error') {
-    showPanel('drm', { message: drm.message });
+    if (!components || typeof components.whenReady !== 'function') {
+      return;
+    }
+
+    components.whenReady().then(
+      () => onWidevineReady('tardive'),
+      () => {}
+    );
+
+    if (drmSkipped || site) {
+      sendStatus();
+      send('ui:toast', 'Module Widevine non installé : la lecture des vidéos reste indisponible.');
+      return;
+    }
+
+    showPanel('drm', { message: drm.message, host, reason: 'timeout' });
     return;
   }
 
-  if (settings.firstRun) {
-    showPanel('welcome');
-  } else {
-    startSite();
+  if (!outcome.ok) {
+    const error = outcome.error;
+    const details =
+      error && Array.isArray(error.errors) && error.errors.length > 0
+        ? ` (${error.errors.map((item) => item.message || item.status || JSON.stringify(item)).join('; ')})`
+        : '';
+    drm.state = 'error';
+    drm.message = `${error && error.message ? error.message : error}${details}`;
+    log('ERROR', `Installation Widevine impossible : ${drm.message}`);
+
+    if (drmSkipped) {
+      sendStatus();
+      return;
+    }
+
+    const host = await probeComponentHost();
+    showPanel('drm', { message: drm.message, host, reason: 'error' });
+    return;
   }
+
+  log('INFO', `Installation Widevine terminée en ${Date.now() - startedAt} ms`);
+  onWidevineReady('démarrage');
 }
 
 function startSite() {
@@ -819,7 +986,15 @@ function registerIpc() {
   });
   ipcMain.on('window:close', () => win?.close());
   ipcMain.on('app:start', () => startSite());
-  ipcMain.on('app:continue-anyway', () => startSite());
+  ipcMain.on('app:continue-anyway', () => {
+    drmSkipped = true;
+    startSite();
+  });
+  ipcMain.on('app:skip-drm', () => skipDrmInstall());
+  ipcMain.on('app:restart', () => restartApp());
+  ipcMain.on('app:open-logs', () => {
+    shell.openPath(path.join(dataDir, 'logs')).catch(() => {});
+  });
   ipcMain.on('app:retry', () => {
     if (site) {
       hidePanel();
@@ -832,7 +1007,29 @@ function registerIpc() {
   ipcMain.on('ui:close-panel', () => {
     if (site) {
       hidePanel();
-    } else if (settings.firstRun) {
+      return;
+    }
+
+    if (drm.state === 'installing') {
+      showPanel('splash');
+      return;
+    }
+
+    if (drm.state === 'ready') {
+      if (settings.firstRun) {
+        showPanel('welcome');
+      } else {
+        startSite();
+      }
+      return;
+    }
+
+    if (drm.state === 'timeout' || drm.state === 'error') {
+      showPanel('drm', { message: drm.message, reason: drm.state });
+      return;
+    }
+
+    if (settings.firstRun) {
       showPanel('welcome');
     } else {
       hidePanel();
@@ -890,6 +1087,9 @@ if (!app.requestSingleInstanceLock()) {
     windowState = { ...windowState, ...readJson(windowStatePath, {}) };
     lastUrl = settings.lastUrl || HOME_URL;
 
+    log('INFO', `Démarrage version ${app.getVersion()} · données ${dataDir}`);
+    log('INFO', `CDM initial : ${JSON.stringify(cdmDetails())}`);
+
     Menu.setApplicationMenu(null);
     createSession();
     createWindow();
@@ -897,12 +1097,6 @@ if (!app.requestSingleInstanceLock()) {
     if (settings.alwaysOnTop) {
       win.setAlwaysOnTop(true);
     }
-
-    win.once('ready-to-show', () => {
-      sendStatus();
-      send('ui:panel', panelPayload('splash'));
-      panel = { name: 'splash', extra: {} };
-    });
 
     preparePlayback();
   });

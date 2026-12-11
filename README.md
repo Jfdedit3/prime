@@ -16,7 +16,7 @@ de lecture **Widevine** fourni par la distribution [castlabs ECS](https://github
 Les binaires dépassent la limite de 100 Mo par fichier de GitHub : ils ne sont donc **pas
 versionnés dans le dépôt**. Ils sont produits par l'intégration continue :
 
-- **Release** : onglet *Releases* du dépôt, fichier `PrimeVideoDesktop-2.0.0-win32-x64.zip`
+- **Release** : onglet *Releases* du dépôt, fichier `PrimeVideoDesktop-2.0.1-win32-x64.zip`
   et son empreinte `.sha256` (créés lorsqu'un tag `v*` est poussé).
 - **Artefact de build** : onglet *Actions* → dernier run *Windows build* →
   `PrimeVideoDesktop-win-x64`.
@@ -27,12 +27,12 @@ Décompressez l'archive, puis lancez `Prime Video Desktop.exe` depuis le dossier
 Vérifier l'empreinte :
 
 ```powershell
-Get-FileHash .\PrimeVideoDesktop-2.0.0-win32-x64.zip -Algorithm SHA256
-Get-Content .\PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
+Get-FileHash .\PrimeVideoDesktop-2.0.1-win32-x64.zip -Algorithm SHA256
+Get-Content .\PrimeVideoDesktop-2.0.1-win32-x64.zip.sha256
 ```
 
 ```bash
-sha256sum -c PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
+sha256sum -c PrimeVideoDesktop-2.0.1-win32-x64.zip.sha256
 ```
 
 Configuration requise : Windows 10 ou 11, 64 bits. Aucun runtime à installer, aucun
@@ -64,6 +64,23 @@ python -m castlabs_evs.vmp sign-pkg "C:\Chemin\vers\Prime Video Desktop"
 
 Relancez ensuite l'application. Guide officiel :
 <https://github.com/castlabs/electron-releases/wiki/EVS>.
+
+### Premier démarrage et dépannage
+
+Au premier lancement, l'application télécharge le module Widevine (environ 20 Mo) depuis
+les serveurs de Google. L'écran de démarrage affiche le temps écoulé et laisse la main au
+bouton **Ouvrir sans attendre** au bout de 15 secondes. L'attente est limitée à **90
+secondes** : si le module ne répond pas, l'application affiche un diagnostic au lieu de
+rester bloquée.
+
+Si le téléchargement échoue :
+
+- vérifiez que `update.googleapis.com` et `clients2.google.com` sont accessibles
+  (antivirus, pare-feu, proxy) ;
+- cliquez sur **Redémarrer l'application** pour relancer le téléchargement (une nouvelle
+  tentative n'est possible qu'au démarrage) ;
+- consultez **Paramètres → Module de lecture** : statut, version et dossier du CDM ;
+- ouvrez le journal avec **Ouvrir le journal** et cherchez la ligne `Installation Widevine`.
 
 L'application vérifie elle-même la présence du module (bouton **Vérifier Widevine** dans les
 paramètres) et affiche un diagnostic clair en cas de problème.
@@ -104,8 +121,8 @@ Produit :
 dist/win-unpacked/                     Application complète (dossier à distribuer)
   Prime Video Desktop.exe              Exécutable renommé, icône et version appliquées
   resources/app/                       Code de l'application
-dist/PrimeVideoDesktop-2.0.0-win32-x64.zip
-dist/PrimeVideoDesktop-2.0.0-win32-x64.zip.sha256
+dist/PrimeVideoDesktop-2.0.1-win32-x64.zip
+dist/PrimeVideoDesktop-2.0.1-win32-x64.zip.sha256
 ```
 
 Options :
@@ -142,8 +159,8 @@ lecteur Widevine, pas le binaire Windows.
 Créer une release :
 
 ```bash
-git tag v2.0.0
-git push origin v2.0.0
+git tag v2.0.1
+git push origin v2.0.1
 ```
 
 ---

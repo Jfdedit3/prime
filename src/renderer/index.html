@@ -87,7 +87,11 @@
           <img class="splash-icon" src="assets/icon.png" alt="" draggable="false" />
           <div class="spinner" aria-hidden="true"></div>
           <p id="splash-text">Démarrage du lecteur intégré…</p>
-          <p class="hint">Installation du module de lecture Widevine au premier lancement.</p>
+          <p class="hint" id="splash-hint">
+            Installation du module de lecture Widevine — une seule fois, 1 à 2 minutes.
+          </p>
+          <p class="hint mono" id="splash-elapsed"></p>
+          <button class="btn" id="splash-skip" hidden>Ouvrir sans attendre</button>
         </div>
       </section>
 
@@ -138,8 +142,11 @@
               </div>
               <div class="row actions">
                 <button class="btn" id="check-drm">Vérifier Widevine</button>
+                <button class="btn" id="restart-app">Redémarrer l’application</button>
+                <button class="btn" id="open-logs">Ouvrir le journal</button>
                 <button class="btn" id="devtools">Outils de développement</button>
               </div>
+              <p class="hint mono multiline" id="drm-details"></p>
             </section>
 
             <section class="block">
@@ -201,14 +208,18 @@
         <div class="card">
           <h2>Module de lecture indisponible</h2>
           <p class="text">
-            Le module Widevine n’a pas pu être installé. Vérifiez la connexion Internet puis
-            réessayez.
+            Le téléchargement du module Widevine a échoué ou n’a pas répondu. Vérifiez la
+            connexion Internet (les serveurs de Google doivent être accessibles), puis
+            redémarrez l’application. Un antivirus ou un pare-feu peut aussi bloquer le
+            téléchargement.
           </p>
-          <p id="drm-error-text" class="mono"></p>
+          <p id="drm-error-text" class="mono multiline"></p>
+          <p id="drm-host-text" class="mono multiline" hidden></p>
+          <p class="hint">Le journal complet est disponible dans les paramètres.</p>
           <div class="row end">
             <button class="btn" id="drm-settings">Paramètres</button>
             <button class="btn" id="drm-continue">Continuer sans lecture</button>
-            <button class="btn primary" id="drm-retry">Réessayer</button>
+            <button class="btn primary" id="drm-restart">Redémarrer l’application</button>
           </div>
         </div>
       </section>
