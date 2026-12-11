@@ -20,7 +20,7 @@ Les binaires ne sont **pas versionnés** dans le dépôt. Ils sont produits par 
 continue :
 
 - **Release** : onglet [Releases](https://github.com/Jfdedit3/prime/releases) du dépôt,
-  fichier `YTMDesktop-3.0.0-win32-x64.zip` et son empreinte `.sha256`.
+  fichier `YTMDesktop-3.0.1-win32-x64.zip` et son empreinte `.sha256`.
 - **Artefact de build** : onglet *Actions* → dernier run *Windows build* →
   `YTMDesktop-win-x64`.
 
@@ -29,12 +29,12 @@ Décompresse l'archive, puis lance `YTM Desktop.exe`.
 Vérifier l'empreinte :
 
 ```powershell
-Get-FileHash .\YTMDesktop-3.0.0-win32-x64.zip -Algorithm SHA256
-Get-Content .\YTMDesktop-3.0.0-win32-x64.zip.sha256
+Get-FileHash .\YTMDesktop-3.0.1-win32-x64.zip -Algorithm SHA256
+Get-Content .\YTMDesktop-3.0.1-win32-x64.zip.sha256
 ```
 
 ```bash
-sha256sum -c YTMDesktop-3.0.0-win32-x64.zip.sha256
+sha256sum -c YTMDesktop-3.0.1-win32-x64.zip.sha256
 ```
 
 Configuration : Windows 10 ou 11, 64 bits. Aucun navigateur ni runtime à installer.
@@ -43,22 +43,13 @@ Configuration : Windows 10 ou 11, 64 bits. Aucun navigateur ni runtime à instal
 
 ## Premier démarrage
 
-### 1. Ajouter une clé API YouTube
+### Aucune clé API
 
-La recherche et les tendances utilisent l'**API YouTube Data v3**, avec **ta propre clé**.
-La clé reste sur ton PC, dans `%APPDATA%\YTM Desktop\settings.json`.
+La recherche et les tendances passent par l'**API web publique de YouTube Music**, la même
+que celle utilisée par le site. Aucune clé ni aucun projet Google Cloud n'est nécessaire
+pour chercher. Pour écouter, connecte-toi si YouTube Music le demande.
 
-1. Ouvre la fenêtre **Paramètres** (roue dentée) → **Google Cloud**.
-2. Crée un projet, puis active **YouTube Data API v3**.
-3. Crée une **clé API** et colle-la dans YTM studio. Laisse la clé sans restriction
-   d'adresse IP ni de site web : une application de bureau ne peut pas envoyer de referrer.
-4. Clique **Enregistrer et tester**.
-
-Sans clé, l'application reste utilisable pour ta bibliothèque locale, mais la recherche et
-les tendances sont désactivées. L'API gratuite a un quota quotidien ; en cas de dépassement,
-la recherche s'arrête jusqu'au lendemain.
-
-### 2. Se connecter à YouTube Music (facultatif)
+### Se connecter à YouTube Music (facultatif)
 
 Le bouton **Connexion** ouvre une fenêtre YouTube Music. Connecte-toi avec ton compte
 Google, puis ferme la fenêtre : la session est conservée et le lecteur caché l'utilise.
@@ -74,7 +65,7 @@ Google, puis ferme la fenêtre : la session est conservée et le lecteur caché 
 
 - **Interface 100 % personnalisée** : barre latérale, accueil, recherche, bibliothèque,
   file d'attente, écran « en lecture », thème sombre et couleur d'accent au choix.
-- **Recherche officielle** : titres, artistes et tendances musicales par l'API YouTube.
+- **Recherche sans clé API** : titres, artistes et tendances via l'API web de YouTube Music.
 - **Lecture** : lecteur YouTube Music officiel dans une fenêtre cachée, avec lecture,
   pause, suivant, précédent, avance/retour et volume.
 - **File d'attente** : lecture depuis un résultat, la bibliothèque ou l'historique ;
@@ -90,7 +81,7 @@ Google, puis ferme la fenêtre : la session est conservée et le lecteur caché 
   suivant/précédent.
 - **Fenêtre** : géométrie mémorisée, mode toujours au-dessus, réduction/agrandissement.
 - **100 % local** : aucune télémétrie, aucun serveur du projet. Seules les requêtes
-  nécessaires partent vers Google (API et lecteur) et LRCLIB (paroles).
+  nécessaires partent vers YouTube Music (recherche et lecture) et LRCLIB (paroles).
 
 ---
 
@@ -110,8 +101,8 @@ Produit :
 dist/win-unpacked/                     Application complète
   YTM Desktop.exe                      Exécutable (icône et version appliquées)
   resources/app/                       Code de l'application
-dist/YTMDesktop-3.0.0-win32-x64.zip
-dist/YTMDesktop-3.0.0-win32-x64.zip.sha256
+dist/YTMDesktop-3.0.1-win32-x64.zip
+dist/YTMDesktop-3.0.1-win32-x64.zip.sha256
 ```
 
 Options :
@@ -142,8 +133,8 @@ propriétaire n'est utilisé : `resedit` écrit l'icône et les versions, `archi
 Créer une release :
 
 ```bash
-git tag v3.0.0
-git push origin v3.0.0
+git tag v3.0.1
+git push origin v3.0.1
 ```
 
 ---
@@ -151,7 +142,8 @@ git push origin v3.0.0
 ## Structure du projet
 
 ```
-src/main/main.js        Processus principal : fenêtre, lecteur caché, API YouTube, IPC
+src/main/main.js        Processus principal : fenêtre, lecteur caché, IPC
+src/main/ytm-api.js     Recherche et tendances YouTube Music, sans clé API
 src/preload/preload.js  Pont sécurisé (contextIsolation, sandbox)
 src/renderer/           Interface : index.html, style.css, ui.js
 scripts/build-win.mjs   Packaging Windows : runtime ECS, icône, version, ZIP, SHA-256
@@ -166,9 +158,9 @@ Une `BrowserWindow` sans cadre affiche l'interface locale. Une seconde `BrowserW
 cachée, charge `music.youtube.com` avec une session persistante (`persist:ytm`). Le
 processus principal lit l'état du lecteur (`<video>` et Media Session) et lui envoie les
 commandes. L'interface ne charge aucune page web : elle parle au processus principal par
-IPC. La clé API et la bibliothèque restent en local.
+IPC. La bibliothèque reste en local.
 
-L'API YouTube sert uniquement à chercher des titres et à lire les tendances. La lecture
+La recherche utilise l'API web publique de YouTube Music, sans clé ni compte. La lecture
 passe toujours par le lecteur officiel : le projet ne télécharge pas l'audio et ne retire
 pas les publicités.
 
@@ -181,7 +173,8 @@ pas les publicités.
 - La connexion Google intégrée peut être refusée. Le son Premium dépend alors d'une session
   déjà acceptée par Google ; les publicités restent présentes sinon.
 - Pas de téléchargement, pas d'enregistrement, pas de blocage de publicité.
-- L'API YouTube a un quota gratuit limité ; une clé personnelle est nécessaire.
+- L'API web interne de YouTube Music peut changer sans préavis ; une mise à jour de
+  l'application peut alors être nécessaire.
 - Les paroles dépendent de LRCLIB et peuvent manquer ou être décalées.
 - L'application n'est pas signée numériquement : SmartScreen peut prévenir au premier
   lancement (*Informations complémentaires → Exécuter quand même*).

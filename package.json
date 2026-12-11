@@ -1,7 +1,7 @@
 {
   "name": "ytm-studio",
   "productName": "YTM Desktop",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Client YouTube Music non officiel pour Windows, avec une interface moderne et des paroles synchronisées.",
   "main": "src/main/main.js",
   "private": true,

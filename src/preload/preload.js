@@ -24,11 +24,9 @@ contextBridge.exposeInMainWorld('api', {
   toggleFavorite: (track) => ipcRenderer.invoke('library:toggle-favorite', track),
   clearHistory: () => ipcRenderer.invoke('library:clear-history'),
 
-  setKey: (key) => ipcRenderer.invoke('app:set-key', String(key ?? '')),
   setAccent: (accent) => ipcRenderer.invoke('app:set-accent', String(accent ?? '')),
   setTopmost: (value) => ipcRenderer.send('app:set-topmost', Boolean(value)),
   login: () => ipcRenderer.send('app:login'),
-  openExternal: (url) => ipcRenderer.send('app:open-external', String(url ?? '')),
   openFolder: () => ipcRenderer.send('app:open-folder'),
   devTools: () => ipcRenderer.send('app:devtools'),
 

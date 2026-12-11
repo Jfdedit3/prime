@@ -7,6 +7,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
+const { searchMusic, popularMusic } = require('./ytm-api');
 const {
   app,
   BrowserWindow,
@@ -23,10 +24,8 @@ const {
 const APP_NAME = 'YTM Desktop';
 const APP_ID = 'io.github.jfdedit3.ytm';
 const YTM_URL = 'https://music.youtube.com/';
-const API_ROOT = 'https://www.googleapis.com/youtube/v3';
 const PARTITION = 'persist:ytm';
 const MAX_HISTORY = 100;
-const POPULAR_TTL = 30 * 60 * 1000;
 const SMOKE_TIMEOUT = 20_000;
 
 let win = null;
@@ -52,7 +51,6 @@ let smokeTimer = null;
 const smokeOut = readArg('--smoke-out=');
 
 let settings = {
-  apiKey: '',
   accent: 'violet',
   volume: 0.8,
   alwaysOnTop: false,
@@ -88,7 +86,6 @@ let queueIndex = -1;
 let currentTrack = null;
 let shuffle = false;
 let repeat = 'off';
-let popularCache = { at: 0, items: [] };
 let lyricsCache = new Map();
 
 function readArg(prefix) {
@@ -184,39 +181,6 @@ function clampWindowState(state) {
   return { width, height, x: undefined, y: undefined, maximized: Boolean(state.maximized) };
 }
 
-function decodeHtml(value) {
-  return String(value ?? '')
-    .replace(/&#(\d+);/g, (_match, number) => String.fromCodePoint(Number(number)))
-    .replace(/&#x([0-9a-f]+);/gi, (_match, number) => String.fromCodePoint(parseInt(number, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-}
-
-function bestThumbnail(thumbnails) {
-  if (!thumbnails) {
-    return '';
-  }
-  const order = ['maxres', 'standard', 'high', 'medium', 'default'];
-  for (const key of order) {
-    if (thumbnails[key] && thumbnails[key].url) {
-      return thumbnails[key].url;
-    }
-  }
-  return '';
-}
-
-function parseIsoDuration(value) {
-  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(value || ''));
-  if (!match) {
-    return 0;
-  }
-  return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
-}
-
 function normalizeTrack(track) {
   return {
     videoId: String(track && track.videoId ? track.videoId : ''),
@@ -231,126 +195,6 @@ function normalizeTrack(track) {
 
 function isValidTrack(track) {
   return track && typeof track.videoId === 'string' && /^[\w-]{11}$/.test(track.videoId);
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: { Accept: 'application/json', ...(options.headers || {}) },
-    signal: AbortSignal.timeout(12_000),
-  });
-
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      payload && payload.error && payload.error.message
-        ? payload.error.message
-        : `Erreur réseau HTTP ${response.status}.`;
-    const error = new Error(message);
-    error.status = response.status;
-    error.reason = payload && payload.error ? payload.error.status : '';
-    throw error;
-  }
-
-  return payload;
-}
-
-function apiUrl(resource, params) {
-  const search = new URLSearchParams({ ...params, key: settings.apiKey });
-  return `${API_ROOT}/${resource}?${search.toString()}`;
-}
-
-async function searchMusic(query) {
-  const text = String(query || '').trim();
-  if (text.length < 2) {
-    return { ok: true, items: [] };
-  }
-  if (!settings.apiKey) {
-    return { ok: false, code: 'missing-key', message: 'Ajoute une clé API YouTube dans les paramètres.' };
-  }
-
-  try {
-    const payload = await fetchJson(
-      apiUrl('search', {
-        part: 'snippet',
-        type: 'video',
-        videoCategoryId: '10',
-        maxResults: '25',
-        q: text,
-      })
-    );
-
-    const items = (payload.items || [])
-      .filter((item) => item.id && item.id.videoId)
-      .map((item) =>
-        normalizeTrack({
-          videoId: item.id.videoId,
-          title: decodeHtml(item.snippet.title),
-          artist: decodeHtml(item.snippet.channelTitle),
-          artwork: bestThumbnail(item.snippet.thumbnails),
-        })
-      );
-
-    return { ok: true, items };
-  } catch (error) {
-    return apiError(error);
-  }
-}
-
-function apiError(error) {
-  if (error.status === 403) {
-    return {
-      ok: false,
-      code: 'quota',
-      message:
-        'YouTube refuse la requête : clé invalide, API YouTube Data v3 désactivée, ou quota du jour dépassé.',
-    };
-  }
-  if (error.status === 400) {
-    return { ok: false, code: 'key', message: `Clé API refusée : ${error.message}` };
-  }
-  return { ok: false, code: 'network', message: error.message || 'Erreur réseau.' };
-}
-
-async function popularMusic() {
-  if (Date.now() - popularCache.at < POPULAR_TTL && popularCache.items.length > 0) {
-    return { ok: true, items: popularCache.items };
-  }
-  if (!settings.apiKey) {
-    return { ok: false, code: 'missing-key', message: 'Ajoute une clé API YouTube dans les paramètres.' };
-  }
-
-  try {
-    const payload = await fetchJson(
-      apiUrl('videos', {
-        part: 'snippet,contentDetails',
-        chart: 'mostPopular',
-        videoCategoryId: '10',
-        maxResults: '12',
-      })
-    );
-
-    const items = (payload.items || []).map((item) =>
-      normalizeTrack({
-        videoId: item.id,
-        title: decodeHtml(item.snippet.title),
-        artist: decodeHtml(item.snippet.channelTitle),
-        artwork: bestThumbnail(item.snippet.thumbnails),
-        duration: parseIsoDuration(item.contentDetails && item.contentDetails.duration),
-      })
-    );
-
-    popularCache = { at: Date.now(), items };
-    return { ok: true, items };
-  } catch (error) {
-    return apiError(error);
-  }
 }
 
 async function getLyrics(trackInput) {
@@ -373,7 +217,7 @@ async function getLyrics(trackInput) {
 
     let payload = null;
     let response = await fetch(`https://lrclib.net/api/get?${search.toString()}`, {
-      headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.1' },
       signal: AbortSignal.timeout(9_000),
     });
 
@@ -382,7 +226,7 @@ async function getLyrics(trackInput) {
     } else {
       const query = new URLSearchParams({ q: `${track.title} ${track.artist}` });
       response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
-        headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.0' },
+        headers: { Accept: 'application/json', 'User-Agent': 'YTMDesktop/3.0.1' },
         signal: AbortSignal.timeout(9_000),
       });
       if (response.ok) {
@@ -432,16 +276,11 @@ function configPayload() {
   return {
     version: app.getVersion(),
     dataDir,
-    hasKey: Boolean(settings.apiKey),
     accent: settings.accent,
     volume: settings.volume,
     favorites: library.favorites,
     history: library.history,
     alwaysOnTop: settings.alwaysOnTop,
-    urls: {
-      console: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
-      music: YTM_URL,
-    },
   };
 }
 
@@ -946,21 +785,6 @@ function toggleDevTools() {
   }
 }
 
-function openExternalUrl(url) {
-  const allowed = ['console.cloud.google.com', 'developers.google.com', 'music.youtube.com', 'lrclib.net', 'github.com'];
-  try {
-    const parsed = new URL(String(url));
-    if (parsed.protocol !== 'https:' || !allowed.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
-      return { ok: false, message: 'Lien non autorisé.' };
-    }
-  } catch {
-    return { ok: false, message: 'Lien invalide.' };
-  }
-
-  shell.openExternal(String(url)).catch(() => {});
-  return { ok: true };
-}
-
 function createTray() {
   try {
     tray = new Tray(path.join(__dirname, '..', '..', 'build', 'icon.ico'));
@@ -1022,7 +846,6 @@ function registerIpc() {
           version: app.getVersion(),
           visible: Boolean(win && win.isVisible()),
           uiReady: true,
-          hasKey: Boolean(settings.apiKey),
         });
         setTimeout(() => app.exit(0), 800);
       }, 1200);
@@ -1044,7 +867,6 @@ function registerIpc() {
   ipcMain.on('window:close', () => win?.close());
   ipcMain.on('app:devtools', () => toggleDevTools());
   ipcMain.on('app:open-folder', () => shell.openPath(dataDir).catch(() => {}));
-  ipcMain.on('app:open-external', (_event, url) => openExternalUrl(url));
   ipcMain.on('app:login', () => {
     if (player && !player.isDestroyed()) {
       player.show();
@@ -1064,26 +886,6 @@ function registerIpc() {
     saveSettings();
     return { ok: true, accent: settings.accent };
   });
-  ipcMain.handle('app:set-key', async (_event, key) => {
-    const value = String(key || '').trim();
-    settings.apiKey = value;
-    popularCache = { at: 0, items: [] };
-    saveSettings();
-
-    if (!value) {
-      return { ok: true, hasKey: false };
-    }
-
-    try {
-      await fetchJson(
-        apiUrl('videos', { part: 'snippet', chart: 'mostPopular', videoCategoryId: '10', maxResults: '1' })
-      );
-      return { ok: true, hasKey: true };
-    } catch (error) {
-      return { ok: false, hasKey: true, message: apiError(error).message };
-    }
-  });
-
   ipcMain.handle('music:search', (_event, query) => searchMusic(query));
   ipcMain.handle('music:popular', () => popularMusic());
   ipcMain.handle('lyrics:get', (_event, track) => getLyrics(track));
@@ -1127,6 +929,11 @@ if (!app.requestSingleInstanceLock()) {
     windowStatePath = path.join(dataDir, 'window-state.json');
 
     settings = { ...settings, ...readJson(settingsPath, {}) };
+    // Supprime une éventuelle clé stockée par les versions précédentes.
+    if (Object.hasOwn(settings, 'apiKey')) {
+      delete settings.apiKey;
+      saveSettings();
+    }
     library = { ...library, ...readJson(libraryPath, {}) };
     windowState = { ...windowState, ...readJson(windowStatePath, {}) };
     normalizeLibrary();
@@ -1135,7 +942,7 @@ if (!app.requestSingleInstanceLock()) {
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     ses.setPermissionCheckHandler(() => false);
 
-    log('INFO', `Démarrage ${app.getVersion()} · clé API : ${settings.apiKey ? 'oui' : 'non'}`);
+    log('INFO', `Démarrage ${app.getVersion()}`);
 
     registerIpc();
     createWindow();

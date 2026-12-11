@@ -94,7 +94,6 @@
 
       <div class="side-footer">
         <span>Version <b id="app-version">–</b></span>
-        <span id="key-indicator" class="mini-badge">Hors ligne</span>
       </div>
     </aside>
 
@@ -108,14 +107,6 @@
           </div>
           <button class="soft-btn" id="refresh-home">Actualiser</button>
         </header>
-
-        <div class="banner" id="key-banner" hidden>
-          <div>
-            <h3>La recherche attend ta clé API</h3>
-            <p>Ajoute une clé YouTube gratuite pour chercher et découvrir des titres. La clé reste sur ce PC.</p>
-          </div>
-          <button class="primary-btn" id="banner-key">Ajouter une clé</button>
-        </div>
 
         <section class="hero" id="hero" hidden>
           <div class="hero-copy">
@@ -185,7 +176,7 @@
         <div class="rows" id="search-results"></div>
         <div class="empty" id="search-empty" hidden>
           <h3>Tape une recherche</h3>
-          <p>Les résultats viennent de l’API officielle YouTube. La lecture se fait dans YouTube Music.</p>
+          <p>Les résultats viennent de YouTube Music. Aucune clé API n’est nécessaire.</p>
         </div>
       </section>
 
@@ -342,43 +333,6 @@
       </div>
     </footer>
 
-    <div class="modal" id="setup-modal" hidden>
-      <div class="modal-card">
-        <header class="modal-head">
-          <div>
-            <p class="eyebrow">Première configuration</p>
-            <h2>Active la recherche YouTube</h2>
-          </div>
-          <button class="icon-btn" data-close="setup-modal" aria-label="Fermer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </header>
-        <p class="text">
-          YTM studio utilise l’API officielle YouTube pour chercher des titres. Il te faut une clé
-          gratuite, liée à ton compte Google.
-        </p>
-        <ol class="steps">
-          <li>Ouvre Google Cloud et connecte-toi.</li>
-          <li>Active « YouTube Data API v3 ».</li>
-          <li>Crée une clé API, puis colle-la ci-dessous.</li>
-        </ol>
-        <button class="soft-btn" id="setup-console">Ouvrir Google Cloud</button>
-        <label class="field">
-          <span>Clé API</span>
-          <input id="setup-key" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false" />
-        </label>
-        <p class="form-error" id="setup-error"></p>
-        <div class="row end">
-          <button class="soft-btn" id="setup-skip">Plus tard</button>
-          <button class="primary-btn" id="setup-save">Enregistrer et tester</button>
-        </div>
-        <p class="hint">
-          La clé reste sur ce PC. La lecture utilise le lecteur YouTube Music officiel : les
-          publicités sont conservées et le son Premium dépend de ton compte connecté.
-        </p>
-      </div>
-    </div>
-
     <div class="modal" id="settings-modal" hidden>
       <div class="modal-card">
         <header class="modal-head">
@@ -399,19 +353,6 @@
             <button class="swatch" data-accent="emerald" style="--swatch: #34d399" aria-label="Émeraude"></button>
             <button class="swatch" data-accent="rose" style="--swatch: #fb7185" aria-label="Rose"></button>
             <button class="swatch" data-accent="amber" style="--swatch: #fbbf24" aria-label="Ambre"></button>
-          </div>
-        </section>
-
-        <section class="settings-block">
-          <h3>Clé API YouTube</h3>
-          <label class="field">
-            <span>Clé</span>
-            <input id="settings-key" type="password" autocomplete="off" spellcheck="false" />
-          </label>
-          <p class="form-error" id="settings-error"></p>
-          <div class="row">
-            <button class="soft-btn" id="settings-save">Enregistrer et tester</button>
-            <button class="soft-btn" id="settings-console">Google Cloud</button>
           </div>
         </section>
 

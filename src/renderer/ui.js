@@ -11,10 +11,8 @@ const PLACEHOLDER =
   );
 
 const state = {
-  config: null,
   view: 'home',
   libraryTab: 'favorites',
-  hasKey: false,
   favorites: [],
   history: [],
   popular: [],
@@ -197,15 +195,10 @@ function makeCard(track, list) {
 
 function renderHome() {
   $('count-fav').textContent = String(state.favorites.length);
-  $('key-banner').hidden = state.hasKey;
-  $('key-indicator').textContent = state.hasKey ? 'API prête' : 'Sans clé API';
-  $('key-indicator').classList.toggle('ok', state.hasKey);
 
   const hour = new Date().getHours();
   $('greeting').textContent = hour < 6 ? 'Bonne nuit' : hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir';
-  $('home-sub').textContent = state.hasKey
-    ? 'Ta musique, dans une interface qui t’appartient.'
-    : 'Ajoute une clé API pour chercher des titres.';
+  $('home-sub').textContent = 'Ta musique, dans une interface qui t’appartient.';
 
   $('popular-skeleton').hidden = !state.popularLoading;
   $('popular-cards').hidden = state.popularLoading;
@@ -451,8 +444,6 @@ function renderAll() {
 
 function applyConfig(config) {
   if (!config) return;
-  state.config = config;
-  state.hasKey = Boolean(config.hasKey);
   state.favorites = Array.isArray(config.favorites) ? config.favorites : [];
   state.history = Array.isArray(config.history) ? config.history : [];
   state.favoriteIds = new Set(state.favorites.map((track) => track.videoId).filter(Boolean));
@@ -467,7 +458,7 @@ function applyConfig(config) {
 }
 
 async function loadPopular(force = false) {
-  if (!state.hasKey || state.popularLoading) {
+  if (state.popularLoading) {
     renderHome();
     return;
   }
@@ -484,9 +475,7 @@ async function loadPopular(force = false) {
       state.popular = result.items || [];
     } else {
       state.popular = [];
-      if (result.code !== 'missing-key') {
-        showToast(result.message || 'Impossible de charger les tendances.');
-      }
+      showToast(result.message || 'Impossible de charger les tendances.');
     }
   } catch {
     state.popular = [];
@@ -520,11 +509,7 @@ async function doSearch(query, options = {}) {
     } else {
       state.search.items = [];
       state.search.error = result.message || 'Recherche impossible.';
-      if (result.code === 'missing-key') {
-        openSetup();
-      } else {
-        showToast(state.search.error);
-      }
+      showToast(state.search.error);
     }
   } catch {
     state.search.error = 'Impossible de joindre YouTube.';
@@ -627,50 +612,7 @@ function parseLrc(text) {
 
 /* ---------------- Modales ---------------- */
 
-function openSetup() {
-  openModal('setup-modal');
-  setTimeout(() => $('setup-key').focus(), 60);
-  localStorage.setItem('ytm-setup-seen', '1');
-}
-
-async function saveKey(input, error, modal) {
-  const key = input.value.trim();
-  error.textContent = '';
-  if (key.length < 20) {
-    error.textContent = 'La clé semble trop courte. Copie la clé complète depuis Google Cloud.';
-    return;
-  }
-
-  const button = modal === 'setup-modal' ? $('setup-save') : $('settings-save');
-  button.disabled = true;
-  button.textContent = 'Vérification…';
-
-  try {
-    const result = await window.api.setKey(key);
-    if (result.ok) {
-      state.hasKey = true;
-      input.value = '';
-      closeModal(modal);
-      applyConfig(await window.api.config());
-      loadPopular(true);
-      showToast('Clé API enregistrée. La recherche est active.');
-    } else {
-      state.hasKey = Boolean(result.hasKey);
-      error.textContent = result.message || 'Clé refusée par YouTube.';
-    }
-  } catch {
-    error.textContent = 'Impossible de vérifier la clé. Vérifie ta connexion.';
-  } finally {
-    button.disabled = false;
-    button.textContent = 'Enregistrer et tester';
-    renderHome();
-  }
-}
-
 function openSettings() {
-  $('settings-key').value = '';
-  $('settings-key').placeholder = state.hasKey ? 'Clé déjà enregistrée — colle une nouvelle clé pour la remplacer' : 'AIza…';
-  $('settings-error').textContent = '';
   openModal('settings-modal');
 }
 
@@ -715,29 +657,6 @@ function bind() {
     loadPopular(true);
     showToast('Tendances actualisées.');
   });
-  $('banner-key').addEventListener('click', openSetup);
-  $('setup-console').addEventListener('click', () =>
-    window.api.openExternal(state.config ? state.config.urls.console : 'https://console.cloud.google.com/')
-  );
-  $('settings-console').addEventListener('click', () =>
-    window.api.openExternal(state.config ? state.config.urls.console : 'https://console.cloud.google.com/')
-  );
-  $('setup-skip').addEventListener('click', () => closeModal('setup-modal'));
-  $('setup-save').addEventListener('click', () => saveKey($('setup-key'), $('setup-error'), 'setup-modal'));
-  $('settings-save').addEventListener('click', () => {
-    if (!$('settings-key').value.trim()) {
-      $('settings-error').textContent = 'Colle une nouvelle clé pour la remplacer.';
-      return;
-    }
-    saveKey($('settings-key'), $('settings-error'), 'settings-modal');
-  });
-  $('setup-key').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') saveKey($('setup-key'), $('setup-error'), 'setup-modal');
-  });
-  $('settings-key').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') saveKey($('settings-key'), $('settings-error'), 'settings-modal');
-  });
-
   document.querySelectorAll('[data-close]').forEach((button) => {
     button.addEventListener('click', () => closeModal(button.dataset.close));
   });
@@ -1024,14 +943,7 @@ async function init() {
   try {
     const config = await window.api.config();
     applyConfig(config);
-    if (config.hasKey) {
-      loadPopular();
-    } else {
-      renderHome();
-      if (localStorage.getItem('ytm-setup-seen') !== '1') {
-        setTimeout(openSetup, 650);
-      }
-    }
+    loadPopular();
   } catch (error) {
     showToast('Configuration indisponible.');
     window.api.reportError(`Config : ${error.message}`);
