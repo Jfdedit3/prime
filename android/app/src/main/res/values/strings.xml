@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ubuntu KDE</string>
+    <string name="title">Ubuntu KDE</string>
+    <string name="subtitle">Bureau KDE Plasma depuis le système Ubuntu arm64 de DroidDeck</string>
+    <string name="status_checking">Vérification de l’installation…</string>
+    <string name="install">Installer le bureau</string>
+    <string name="reinstall">Réinstaller</string>
+    <string name="start">Démarrer le bureau</string>
+    <string name="stop">Arrêter</string>
+    <string name="open_viewer">Revoir le bureau</string>
+    <string name="quit_viewer">Quitter le bureau</string>
+    <string name="log_title">Journal</string>
+    <string name="space_warning">Téléchargement : environ 1,2 Go. Espace libre nécessaire : environ 7 Go. Utilise le Wi-Fi.</string>
+    <string name="install_confirm_title">Installer le bureau Ubuntu KDE ?</string>
+    <string name="install_confirm_body">L’application télécharge le système Ubuntu arm64 (294 Mo) et le bureau KDE (834 Mo) publiés par DroidDeck. Utilise un réseau Wi-Fi.\n\nEspace libre disponible : %1$s.\n\nLe téléchargement reprend s’il est interrompu.</string>
+    <string name="install_confirm_yes">Télécharger et installer</string>
+    <string name="cancel">Annuler</string>
+    <string name="error">Erreur</string>
+    <string name="ready">Le bureau est prêt.</string>
+    <string name="starting">Démarrage du bureau…</string>
+    <string name="not_installed">Le bureau n’est pas installé.</string>
+    <string name="status_installed">Le bureau est installé. Démarre-le pour l’ouvrir.</string>
+    <string name="stopped">Bureau arrêté.</string>
+</resources>

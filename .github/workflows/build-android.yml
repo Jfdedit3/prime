@@ -1,0 +1,65 @@
+name: Android build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain
+
+      - name: Check APK contents
+        working-directory: android
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$apk" || { echo "APK absent"; exit 1; }
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so absent"; exit 1; }
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libproot-loader.so' || { echo "loader absent"; exit 1; }
+          unzip -l "$apk" | grep -q 'assets/session.sh' || { echo "script de session absent"; exit 1; }
+          unzip -p "$apk" lib/arm64-v8a/libproot.so | head -c 4 | od -An -c
+          echo "APK vérifié : $(du -h "$apk" | cut -f1)"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: UbuntuKDE-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

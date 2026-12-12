@@ -41,6 +41,24 @@ Configuration : Windows 10 ou 11, 64 bits. Aucun navigateur ni runtime à instal
 
 ---
 
+## Application Android : bureau Ubuntu KDE
+
+Le dossier [`android/`](android/README.md) contient une seconde application, pour
+Android arm64. Elle installe le système **Ubuntu 26.04 LTS arm64** et le bureau
+**KDE Plasma** publiés par [DroidDeck](https://github.com/Droid-Deck/DroidDeck),
+puis les affiche dans l’application (proot + TigerVNC + noVNC, sans root).
+
+```bash
+cd android
+./gradlew :app:assembleDebug
+```
+
+Prérequis : JDK 17, Node.js 24, Android SDK 35. Le premier démarrage de
+l’application télécharge environ 1,2 Go et demande environ 7 Go libres. Détails,
+limites et licences : [android/README.md](android/README.md).
+
+---
+
 ## Premier démarrage
 
 ### Aucune clé API
